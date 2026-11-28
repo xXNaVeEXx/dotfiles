@@ -12,11 +12,13 @@
   Abfrage – Start (Worker + Zelle) unmittelbar nach der Abfrage und nie zwei Claude-Starts hintereinander ohne neue
   Abfrage dazwischen, sonst landen beide Spuren in derselben Minute bei 3 statt 2 Läufen. Hat der Leitstand einen Platz
   der anderen Spur zugesagt (z. B. für Prüfungen), diesen nicht mit eigenen Neustarts belegen, auch wenn `next` ihn anbietet.
-- Platzteilung (Leitstand: „solange die andere Spur wartende Claude-Arbeit hat, höchstens EIN Claude-Platz“): laufende Läufe
-  zu Ende laufen lassen, danach keinen neuen Claude-Lauf – auch keinen Prüfer, keine Nacharbeit –, bis alle eigenen Läufe
-  fertig sind oder die andere Spur im Journal „keine wartende Claude-Arbeit“ meldet. Fertige Pakete weiter ohne Claude
+- Platzteilung (Leitstand: „solange die andere Spur wartende Claude-Arbeit hat, höchstens EIN Claude-Platz“) heißt: JEDE Spur
+  hält höchstens einen Claude-Lauf, nicht null. Hält die eigene Spur keinen und die andere einen, darf (und soll) genau ein
+  eigener Claude-Lauf starten – nicht aus Vorsicht auf „keine wartende Claude-Arbeit“ der anderen Spur warten. Läuft der eigene
+  eine, erst nach dessen Ende den nächsten (Reihenfolge: wartende Prüfung vor neuem Paket). Fertige Pakete weiter ohne Claude
   voranbringen (Endlauf, `abnahme`, Einbau); das Paket, dessen Prüfer warten muss, bekommt die Zelle „wartet auf Claude-Prüfung
-  (<Modell>)“. Kleine, belegte Nacharbeit-Fixes dürfen nach Leitstand-OK ohne Zweitprüfung einbauen.
+  (<Modell>)“. Kleine, belegte Nacharbeit-Fixes dürfen nach Leitstand-OK ohne Zweitprüfung einbauen. Die Platzregel im Journal
+  wörtlich quittieren – dann korrigiert der Leitstand Fehlauslegungen früh.
 - „Nur glm“ heißt: glm baut nur Pakete mit Modell-Spalte glm. Pakete mit Spalte opus/sonnet nie ersatzweise mit glm
   starten (auch wenn `next` „glm (statt opus: schon 2 anthropic-Kinder)“ anbietet, wenn der Leitstand das ausschließt) –
   sie warten auf Claude; ist kein glm-Paket startbar, bleibt der Platz leer. Wurde ein Sicherheits-Baustein trotzdem mit glm
@@ -30,16 +32,23 @@
   einplanen. Prüfer mit dem billigeren Claude-Modell (sonnet), wo der Brief nichts anderes verlangt; steigt das Claude-Kontingent
   schnell (Leitstand-Meldung), auch kleine Nacharbeit mit sonnet. Ist das Claude-Tor zu oder kein Claude-Platz frei: abnehmen,
   Endlauf fahren, Queue-Zelle „wartet auf Claude-Prüfung (<Modell>; Endlauf grün HEAD …)“, nicht einbauen. Den Prüfauftrag
-  (`review-auftrag/<WP>.md`) schon jetzt schreiben, damit der Start beim ersten freien Platz sofort geht.
+  (`review-auftrag/<WP>.md`) schon jetzt schreiben, damit der Start beim ersten freien Platz sofort geht. Prüfer starten als
+  `subagent({agent:"reviewer", async:true, cwd:<wt>, model:"anthropic/claude-opus-4-7", options:{timeoutMs:3600000}, task:"Lies
+  <Prüfauftrag> und führe aus; nur Lesen; Volltext in die Endantwort"})`, danach Zelle `läuft <runId> opus (Prüfer; HEAD …)` und
+  mit `claude-laeufe.py` gegenprüfen, dass der Lauf gezählt wird.
 - Prüfaufträge für UI-Pakete, die auf Backend-Ereignisse hören, enthalten immer die Frage „Wer sendet dieses Ereignis im
   Livebetrieb?“ (Aufrufstellen der Publish-Funktion außerhalb von Tests suchen): Sonst wirkt eine sauber getestete Anzeige
   fertig, die in der echten App nie etwas zeigt. Fehlt der Sender, steht das ehrlich als offene Lücke in Bericht, Status-YAML
   und Handbuch (nicht „läuft über …“), und die Queue wird nach einem Paket durchsucht, das den Sender besitzt
   (`grep -l <Ereignisname> spuren/*/wp/*.md`, Abo-/Empfangsseite zählt nicht). Gibt es keins: Journalzeile „offen für L0“ mit
-  Kandidaten, Merkposten, keinen Brief eigenmächtig ändern. Weitere feste Prüffragen: bei Code, der Kindprozesse startet, ob beim
-  Timeout auch deren Enkel beendet werden (Prozessgruppe) und ein offener Ausgabekanal das Lesen nicht bis zum Timeout
-  blockiert; bei Tests mit Mocks, ob die Mock-Antwort dem echten Backend-JSON entspricht; bei Filter-vor-Kürzen-Tests, ob das
-  Geheimnis wirklich über der Schnittgrenze liegt.
+  Kandidaten, Merkposten, keinen Brief eigenmächtig ändern. Entscheidet der Leitstand „Pflichtpunkt in Paket X“: Abschnitt
+  `## PFLICHTPUNKT` vor `## Akzeptanz` in `spuren/<Spur>/wp/<WP>.md` einfügen (Sender-Konstante mit Datei:Zeile, Empfänger-Dateien,
+  Verweis auf den Bericht der Lücke, Pflicht-Test „echter Zug durch den Produktionspfad → ≥ 1 Ereignis beim Abonnenten“, Hinweis
+  „Dateien außerhalb der exklusiven Pfade nicht eigenmächtig ändern“), Journalzeile, und beim Start dieses Pakets dem Leitstand
+  die zusätzlich freizugebenden Dateien nennen (`vorgaben/<WP>.pfade` legt er an). Weitere feste Prüffragen: bei Code, der
+  Kindprozesse startet, ob beim Timeout auch deren Enkel beendet werden (Prozessgruppe) und ein offener Ausgabekanal das Lesen
+  nicht bis zum Timeout blockiert; bei Tests mit Mocks, ob die Mock-Antwort dem echten Backend-JSON entspricht; bei
+  Filter-vor-Kürzen-Tests, ob das Geheimnis wirklich über der Schnittgrenze liegt.
 - Ist das glm-Tor zu (`quota.sh zai` meldet NEIN) und ein Paket braucht eine weitere Prüfrunde (Zweit-/Drittprüfung nach
   Nacharbeit): das ANDERE Claude-Modell als der Bauer/Vorprüfer nehmen (opus-Bau → sonnet, sonnet-Bau → opus); Prüfauftrag als
   Datei (`review-auftrag/<WP>-N.md`) mit Stand (Commits, Diff-Bereich), Behauptungen des Workers, nummerierten Prüffragen und
@@ -57,7 +66,8 @@
 - Ist das Claude-Tor ganz zu (`quota.sh anthropic` meldet NEIN), bietet `wpq.py next` Claude-Pakete als „glm (statt
   sonnet: anthropic-Kontingent)“ an – das ist die Ausweichregel des Werkzeugs, keine Freigabe. Bei der Weisung „nur Pakete
   mit Modell-Spalte glm“ das Angebot NICHT starten, Journalzeile. Schon gelaufene
-  Claude-Prüfungen bleiben gültig: deren Paket darf auch bei geschlossenem Tor eingebaut werden.
+  Claude-Prüfungen bleiben gültig: deren Paket darf auch bei geschlossenem Tor eingebaut werden. Meldet `next` dagegen
+  „kein Kontingent (anthropic und zai gesperrt)“ bei zwei laufenden Claude-Läufen, ist das nur die Platz-Zählung – nichts tun.
 - Platz-Zählung bei wartenden Paketen: `next` zählt nur Zellen mit `läuft`/`nacharbeit` als belegt; „wartet auf Claude-Prüfung“
   gibt den Platz frei, und `next` stoppt die Suche beim ersten startbaren Paket – ist das ein Claude-Paket (Ausweichangebot glm),
   kommen die glm-Pakete dahinter nie zum Zuge. Dann selbst wählen: aus der Queue der Spur die `offen`-Pakete mit Modell-Spalte
@@ -73,14 +83,18 @@
   Hänger: `ps -eo pid,etimes,args | grep -E 'wpq.py check|rb.sh'` – solange `rb.sh --_inner`-Prozesse laufen, nichts tun.
   Ein Herzschlag mit `WARTE-ENDE herzschlag` ist nur der Zeitablauf: Stand lesen, neu starten, keine Meldung an den Nutzer nötig.
   Vor jedem Neustart `pgrep -af 'warte.sh <Spur>'` gegenlesen (0 = neu starten, 1 = läuft schon): Die Abschlussmeldung eines
-  schon ersetzten Herzschlags kommt oft erst nach dem Neustart. Die Dauermeldung „worker hat bash 240 s offen“ eines
+  schon ersetzten Herzschlags kommt oft erst nach dem Neustart; kurz nach dem Ende kann `pgrep` den endenden Alten noch zählen –
+  nach dem Neustart nochmals zählen, es muss genau 1 sein. Die Dauermeldung „worker hat bash 240 s offen“ eines
   Workers im Endlauf ist dasselbe Warten, kein Hänger: nicht steuern, nur mit einer Zeile quittieren (bei Zweifel das
   nextest-/Schritt-Log auf frische Zeitstempel prüfen).
-- Endet ein Worker durch einen Anbieterfehler (Ratenlimit „HTTP 424 … throttle_terminal“, Absturz) und die Meldung klingt nach
-  „fertig“: Zustand belegen statt neu starten – `git log` im Worktree, `git status`, `wpq.py abnahme`, und
+- Endet ein Worker durch einen Anbieterfehler (Ratenlimit „HTTP 424 … throttle_terminal“, Absturz) oder das Zeitlimit
+  („timed out after 14400000ms“) und die Meldung klingt nach „fertig“: Zustand belegen statt neu starten – `git log` im
+  Worktree, `git status`, `wpq.py abnahme`, und
   `pgrep -af 'wpq.py check <WP>'`: ein vom Worker gestarteter Endlauf läuft abgekoppelt weiter und liefert sein Ergebnis ins
   Schritt-Log. Fehlt nur die `ERGEBNIS:`-Schlusszeile im Bericht, nach grünem Endlauf selbst als Docs-Commit nachtragen,
   dann `abnahme` und Prüfer. Queue-Zelle `läuft <runId> <modell>` mit Erklärung dahinter beibehalten (Platz-Zählung).
+  Ist im Schritt-Log (`grep '^STEP' logs/wpq-check-<wp>.log`) nur nextest durch einen fremden, einzeln grünen Test rot
+  (Lastfehler), kein eigener Check-Lauf: Merkposten + Prüfung, `integ` fährt den Endlauf ohnehin neu.
 - `wpq.py integ <WP>` startet den Endlauf im Hintergrund, der Aufruf selbst blockiert aber (Merge + Vorprüfung): einen
   Einbau immer abgekoppelt starten – kleines Skript `$C/.start-<wp>-integ.sh` (`cd $C`, optional `while kill -0 <pid>; do sleep 20; done`
   als Warteschlange hinter einem laufenden Einbau, dann `CLAW_MEM=… LUMI_REMOTE_JOBS=… exec python3 wpq.py integ <WP>`) per
