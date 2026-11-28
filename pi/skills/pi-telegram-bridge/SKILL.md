@@ -60,9 +60,18 @@ Dialoge (`extension_ui_request` select/confirm/input/editor) → Nachricht mit T
    `tests/__init__.py` (RuntimeError), im zweiten Fall hätte die Brücke sonst den echten Ordner;
    `python3 -u -m tests.live_check_image <bild>` für den Bildweg (Modell mit und ohne Bild-Input).
 4. Commit im Repo; Dienst neu starten (`pi-telegram restart`) – der Starter zeigt per Symlink aufs Repo.
-   Neustart nur bei ruhigem Bot (Journal ohne laufenden Auftrag, keine offene Statuszeile): mitten im Auftrag
-   verliert der Neustart die Antwort. `config.json` liest die Brücke nur beim Start (heiß gelesen werden allein die
-   Sperren-Schlüssel in `features/sperre.py`) – nach Änderungen an der Konfiguration neu starten.
+   Neustart nur bei ruhigem Bot, davor `python3 ~/.pi/agent/skills/pi-telegram-bridge/scripts/bot_ruhig.py`
+   (Exit 0 = ruhig, 1 = beschäftigt mit Grund, 2 = Prüfung nicht möglich = auch nicht neu starten): es liest
+   die Prozesse aus der cgroup von `systemctl --user show -p MainPID --value pi-telegram.service`, die
+   Sitzungsdateien aus der `state.json` und misst 3 s lang Rechenzeit und Kindprozesse je Pi. Das Nutzer-Journal
+   nicht als Zeichen nehmen (es kann dauerhaft leer bleiben) und die cgroup nicht von Hand bauen: Findet eine
+   Ruhe-Prüfung nichts, gilt „nicht ruhig“, nie „0 beschäftigt“. Mitten im Auftrag verliert der Neustart die
+   Antwort. `config.json` liest die Brücke nur beim Start (heiß gelesen werden allein die Sperren-Schlüssel in
+   `features/sperre.py`) – nach Änderungen an der Konfiguration neu starten. Ändert ein Befehl sein Verhalten,
+   alle Texte mitändern, die ihn beschreiben (`usage`/`help` im `register`, Fußzeilen und Hinweise anderer
+   Befehle, README-Tabelle und Absatz, Zeile in `docs/PLAN.md`): eine Ablehnung, die dem Versprechen einer
+   Liste widerspricht, ist der typische Rest. Eine Fehlermeldung des Nutzers kann nur aus einem Screenshot
+   bestehen: der gezeigte Ablauf ist der Auftrag – zuerst einen roten Test darauf, dann umbauen.
 
 Regeln aus Skill python-script-authoring gelten (kein `except Exception`, `check=False` explizit, typisierte
 Fehler, Zeilen ≤ 120).
@@ -150,7 +159,7 @@ Leser-Thread, Kaltstart) stehen im Skill pi-rpc-client; hier nur das Brücken-sp
 - Statuszeile und chat action „typing“ synchron beim Eingang senden, bevor der Prozess startet: Telegram zeigt
   „schreibt …“ am Namen nur 5 s (alle 4 s erneut senden), und synchrone Hinweise („Eingereiht“) überholen die
   Statuszeile aus dem Pool-Thread, wenn mehrere Updates in einem Abruf kommen – die Reihenfolge wirkt vertauscht.
-- Journal bleibt trotz laufendem Dienst leer (`journalctl --user` ohne neue Zeilen, auch von fremden Units): kein Brückenfehler, sondern systemd-journald – `journalctl -u systemd-journald --since …` auf „Watchdog timeout“ und „corrupted or uncleanly shut down“ prüfen (trat bei Speicherknappheit und Last > 20 auf). Das System-Journal bleibt lesbar (`journalctl USER_UNIT=pi-telegram.service`), nur die App-Zeilen fehlen bis zum Neustart des Diensts; beheben kann es nur root (`sudo systemctl restart systemd-journald`) oder ein Neustart. Bis dahin die Ruhe des Bots über Sitzungsdateien prüfen (`find ~/.pi/agent/sessions/<ordner>-- -name '*.jsonl' -mmin -2`).
+- Journal bleibt trotz laufendem Dienst leer (`journalctl --user` ohne neue Zeilen, auch von fremden Units): kein Brückenfehler, sondern systemd-journald – `journalctl -u systemd-journald --since …` auf „Watchdog timeout“ und „corrupted or uncleanly shut down“ prüfen (trat bei Speicherknappheit und Last > 20 auf). Das System-Journal bleibt lesbar (`journalctl USER_UNIT=pi-telegram.service`), nur die App-Zeilen fehlen bis zum Neustart des Diensts; beheben kann es nur root (`sudo systemctl restart systemd-journald`) oder ein Neustart. Bis dahin die Ruhe des Bots mit `scripts/bot_ruhig.py` prüfen; Sitzungsdateien allein genügen nicht (in einem langen Werkzeugaufruf bleibt die Datei unverändert, nach einem Neustart schreibt der frisch geladene Pi sofort seinen Start-Eintrag).
 - Eine „endlose“ Runde kann nur eine riesige Ausgabe sein (18 min bei ≈ 46 Zeichen/s: 13 600 Denkzeichen und ein write): Zuwächse von `bytes_received` am pi-Socket und die Sitzungsdatei zeigen, ob noch Zeichen ankommen; jetzt greift das Runden-Limit.
 - Antwort-Tastatur (Ansicht, Dateien) ist ein dict und passt nicht in `editMessageText` („inline keyboard expected“) → Statuszeile löschen und die Antwort als neue Nachricht senden; das FakeTelegram wirft seither genauso.
 - edit und der zugehörige Test im selben Block: der Test läuft vor dem Edit (zwei scheinbare Fehlschläge) – erst edit, im nächsten Block testen.

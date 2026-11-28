@@ -65,6 +65,21 @@ description: Standalone-Python-Scripts (CLI-Tools, Bar-Widgets, Collector, Probe
 3. `ruff check --fix --unsafe-fixes <file>` — entfernt Autofixables (unused imports, E741, RET501, PIE810 `startswith`-Tupel). Bleibt EXE001 (Shebang ohne x-Bit): `chmod +x <file>`, oder den Shebang weglassen, wenn das Skript nur per `python3 <file>` läuft (z. B. aus einem systemd-Timer oder als Vorlage in einem Skill-Ordner, wo kein x-Bit gesetzt wird).
 4. Restliche Blocker manuell nach den Mustern unten beheben; danach `python3 -c "import ast; ast.parse(open('<file>').read())"` als Syntax-Gate.
 5. Smoke-Test: Script mindestens 2× ausführen (Kaltlauf ohne State, Warmlauf mit), bei JSON-Output durch `python3 -m json.tool` pipen und einen Feld-Inhalt gegen das Live-System prüfen (z. B. Temperatur gegen `sensors`).
+6. Gegenproben gehören zum Smoke-Test: jeden Fehlerweg einmal auslösen und den Exit-Code lesen. Ein Wächter-Skript,
+   dessen Exit eine Aktion freigibt (Neustart, Löschen), baut die Menge der geprüften Objekte aus einer Live-Quelle
+   (z. B. cgroup des Dienstes über `systemctl show -p MainPID`), und eine leere Menge ist „nicht bestanden“ mit
+   eigenem Exit – sonst macht die leere Menge aus „kein Prozess beschäftigt“ still eine Freigabe. Grenzwerte erst
+   nach einer Messung an beiden Seiten setzen (untätiger und arbeitender Prozess), nicht schätzen.
+7. Prozessbäume testen mit einer Shell, die wirklich gabelt (`sh -c "sleep 4; true"`): bei einem einzelnen Befehl
+   ersetzt die Shell sich selbst durch ihn (`sh -c "sleep 4"`), es gibt kein Kind – ein leerer Fund ist dann
+   Messfehler, kein Programmfehler.
+8. Skript für einen Skill-Ordner zuerst unter `/tmp` fertigstellen (Hook, strenger Lauf, Smoke-Test, Gegenproben) und
+   erst dann EINMAL per `skill_manage write_file` ablegen: Support-Dateien lassen sich nur als ganze Datei
+   schreiben, jede Korrektur kostet den vollständigen Text. Im strengen Lauf meldet E501 oft nur Docstrings,
+   Kommentare und lange Zeichenketten – `ruff format` bricht sie nicht um; finden mit
+   `awk 'length > 100 {print NR": "length}' <file>`, nicht über die Zeilennummer raten (sie verschiebt sich nach
+   jedem Formatlauf). Lädt ein Selftest das Skript per `importlib`, hinterlässt es `__pycache__` im Skill-Ordner –
+   danach löschen.
 
 ## Exception-Muster für unattended/Bar-Scripts
 

@@ -2,13 +2,13 @@
 
 Drei Zeichen je Pi-Prozess des Dienstes, jedes allein reicht:
 1. Eine Sitzungsdatei der Brücke wurde in den letzten Minuten geschrieben.
-2. Seine Rechenzeit wächst im Beobachtungsfenster über die Ruhegrenze (gemessen an einem geladenen Pi im
-   Leerlauf 0-2 Ticks je 3 s, an arbeitenden Pi-Prozessen 95-366).
-3. Er hat Kindprozesse: im Leerlauf hat er keine, während eines Werkzeugaufrufs läuft eines (bash, rg, ...).
+2. Seine Rechenzeit wächst im Beobachtungsfenster über die Ruhegrenze (gemessen: geladener Pi im
+   Leerlauf 0-2 Ticks je 3 s, arbeitende Pi-Prozesse 95-366).
+3. Er hat Kindprozesse: im Leerlauf keine, während eines Werkzeugaufrufs eines (bash, rg).
 
-Findet das Skript den Dienst, seine Prozesse oder die Sitzungen nicht, endet es mit Exit 2. Das ist nie
-"ruhig". Unmittelbar nach einem Neustart meldet es für `minuten` lang "beschäftigt", weil der frisch geladene
-Pi seinen Start-Eintrag in die Sitzungsdatei schreibt.
+Findet das Skript den Dienst, seine Prozesse oder die Sitzungen nicht, endet es mit Exit 2: nie
+"ruhig". Unmittelbar nach einem Neustart meldet es für `minuten` lang "beschäftigt": der frisch
+geladene Pi schreibt seinen Start-Eintrag in die Sitzungsdatei.
 
 Aufruf: python3 bot_ruhig.py [minuten=3] [fenster_sekunden=3]
 Exit 0 = ruhig, 1 = beschäftigt, 2 = Prüfung nicht möglich.
@@ -53,7 +53,7 @@ def prozesse(pid: int) -> list[tuple[int, str]]:
 
 
 def sitzungsdateien() -> list[Path]:
-    """Sitzungsdateien aller Chats und Themen laut state.json: nur, was die Brücke selbst führt."""
+    """Sitzungsdateien aller Chats und Themen laut state.json: nur die der Brücke."""
     zustand = json.loads((HEIM / "state.json").read_text())
     dateien: list[Path] = []
     for chat in zustand.get("chats", {}).values():
@@ -65,7 +65,7 @@ def sitzungsdateien() -> list[Path]:
 
 
 def rechenzeit(pid: int) -> int:
-    """Verbrauchte Rechenzeit (utime + stime) in Ticks; sie wächst nur, wenn der Prozess arbeitet."""
+    """Verbrauchte Rechenzeit (utime + stime) in Ticks; wächst nur, wenn der Prozess arbeitet."""
     felder = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
     return int(felder[11]) + int(felder[12])
 
@@ -117,7 +117,7 @@ def gruende(
     altersgrenze: float,
     ticksgrenze: float,
 ) -> list[str]:
-    """Was gegen einen Neustart spricht: frische Sitzungsdatei, Rechenzeit über der Ruhegrenze, Kindprozesse."""
+    """Was gegen einen Neustart spricht: frische Sitzungsdatei, Rechenzeit, Kindprozesse."""
     gefunden = []
     for datei in dateien:
         alter = alter_sekunden(datei)
@@ -144,7 +144,8 @@ def main(argv: list[str]) -> int:
         return NICHT_MOEGLICH
     if not pi or not dateien:
         print(
-            f"PRÜFUNG NICHT MÖGLICH: {len(pi)} Pi-Prozess(e), {len(dateien)} Sitzungsdatei(en) unter {DIENST}",
+            f"PRÜFUNG NICHT MÖGLICH: {len(pi)} Pi-Prozess(e), "
+            f"{len(dateien)} Sitzungsdatei(en) unter {DIENST}",
             flush=True,
         )
         return NICHT_MOEGLICH
