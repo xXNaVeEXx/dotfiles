@@ -40,7 +40,7 @@ der Auftrag „halte die Statusseite aktuell“ beginnt mit Punkt 1 und 2, nicht
    Nutzer einen Grenzwert, die alte Zahl in der ganzen Datei suchen (`grep -n '<alte Zahl> %'`), nicht nur im Kopf.
 5. Dem Nutzer sagen, was live ist (Zahlen, Takt des Timers) und was nur je Runde erneuert wird (der Handtext).
 
-## 3. Läuft der Einbau wirklich noch?
+## 3. Läuft der Einbau wirklich noch – und merkt die Spur, wenn er fertig ist?
 
 Führt eine Spur ein Paket als „integrieren“ oder wartet sie laut Journal auf einen Einbau oder Endlauf, je Runde
 belegen, dass der Prozess lebt:
@@ -53,6 +53,13 @@ Endet das Log mit einem Abbruch durch ein Signal und ist die pid weg, die Spur s
 starten (`setsid nohup …`), Ursache in einer Journalzeile festhalten. Grund: Ein Einbau, der als Hintergrundauftrag der
 Sitzung läuft, wird mit dessen Prozessgruppe beendet; der Warte-Wecker der Spur wartet dann bis zu seinem Höchstwert
 auf nichts, und alle davon abhängigen Pakete stehen mit.
+
+Der umgekehrte Fall: Das Log des Schlusstests trägt schon die Endmarke (Exit-Zeile mit Code 0), die Statuszelle sagt
+aber noch „wartet auf Endlauf“, und die Schlusstest-Plätze sind leer. Dann schläft die Spur auf ihrem langen Wecker.
+Sie sofort anstoßen (Einbau starten, den nächsten wartenden Schlusstest auf den freien Platz) und die Regel nennen:
+Solange ein eigener Schlusstest oder Einbau läuft, weckt sich die Spur spätestens alle 10 min und prüft das Log auf
+die Endmarke. Grund: Ein abgekoppelter Lauf meldet sein Ende nicht an die Sitzung; ohne kurzen Wecker bleiben nach
+jedem Schlusstest beide knappen Plätze bis zum nächsten langen Wecker leer.
 
 Dreht ein Einbau mehrere Runden, weil sich der gemeinsame Zweig währenddessen bewegt (jede Runde ein voller
 Schlusstest), die Spuren beim Einbau abwechseln lassen: Haben beide etwas einbaufertig, wartet die eine, bis das
@@ -127,11 +134,14 @@ erfüllen.
    auf Platz“; letzte Journalzeile der wartenden Spur ist Stunden alt), die Plätze teilen: Solange die andere Spur
    wartende Arbeit für den knappen Anbieter hat, hält jede Spur höchstens einen Platz. Laufende Worker laufen zu
    Ende; die abgebende Spur startet nach dem ersten fertigen Lauf keinen neuen (auch keinen Prüfer und keine
-   Nacharbeit), bis auch der zweite fertig ist oder die andere Spur „keine wartende Arbeit“ meldet. Der wartenden
-   Spur die Reihenfolge für den Platz nennen (kurze Prüfungen, die Ketten entsperren, zuerst; schwerste Funde vor
-   leichten) und sie das Register in kurzen Abständen prüfen lassen. Grund: Jede Spur füllt freie Plätze sofort
-   selbst nach; eine eingebaute Fairness-Regel des Start-Werkzeugs greift oft nur in einer Betriebsart und ist nach
-   einem Umschalten außer Betrieb.
+   Nacharbeit), bis auch der zweite fertig ist oder die andere Spur „keine wartende Arbeit“ meldet. Im selben Auftrag
+   ausdrücklich sagen: Danach hält JEDE Spur einen Platz, nicht null; sobald ihr eigener Zähler auf null steht,
+   startet auch die abgebende Spur wieder genau einen Lauf. Der wartenden Spur die Reihenfolge für den Platz nennen
+   (kurze Prüfungen, die Ketten entsperren, zuerst; schwerste Funde vor leichten) und sie das Register in kurzen
+   Abständen prüfen lassen. In der nächsten Runde bei BEIDEN Spuren belegen, dass je ein Lauf läuft. Grund: Jede Spur
+   füllt freie Plätze sofort selbst nach; eine eingebaute Fairness-Regel des Start-Werkzeugs greift oft nur in einer
+   Betriebsart und ist nach einem Umschalten außer Betrieb. Und die abgebende Spur liest „starte keinen neuen“ als
+   Startverbot ohne Ende; dann steht nach der Teilung sie ohne Lauf, und ein Platz bleibt wieder leer.
 6. Laufen nach einem Start-Rennen (beide Spuren starten in derselben Minute) mehr Läufe als erlaubt, nichts
    abbrechen, aber die Start-Sperre NICHT als bloße Schwelle für beide aussprechen („kein Start, bis höchstens ein
    Lauf übrig ist“), sondern sofort mit der Teilung aus Schritt 5: wer den nächsten freien Platz bekommt. Grund: Die
@@ -160,7 +170,14 @@ erfüllen.
     öffnen; im Bericht als Möglichkeit nennen.
 11. Quittung als Journalzeile verlangen und in der nächsten Runde am gestarteten Lauf belegen. Nennt eine Zelle noch
     „läuft <Kennung>“, das Register aber den Lauf nicht mehr, den Zustand dieses einen Laufs im Register nachlesen
-    (beendet oder nie gestartet), bevor ein Hänger gemeldet wird.
+    (beendet oder nie gestartet), bevor ein Hänger gemeldet wird. Ist ein Prüflauf seit mehr als ein paar Minuten
+    beendet und die Zelle sagt weiter „prüfen läuft“, das Urteil selbst nachlesen und der Spur nennen. Enthält die
+    Ausgabedatei des Prüfers kein Urteil, sondern nur den Text eines nachgelagerten Lernpasses, steht das Urteil im
+    Mitschnitt des Laufs (`<sitzungsordner>/subagent-artifacts/<runId>_<agent>_transcript.jsonl`, nach dem
+    Urteilswort suchen). Die Spur anweisen: Urteil in eine eigene Datei sichern, einbauen oder nacharbeiten, nächste
+    Prüfung starten, und künftig immer den Mitschnitt lesen, wenn die Ausgabedatei kein Urteil hat. Grund: Die
+    Ausgabedatei hält nur die LETZTE Antwort des Laufs; läuft danach noch ein Lernpass, überschreibt er das Urteil,
+    die Spur findet nichts Auswertbares und wartet, während der Platz und alle abhängigen Pakete stehen.
 12. Dem Nutzer den Engpass und den einen Handgriff nennen, der ihn löst (z. B. den ausgefallenen Build-Rechner
     einschalten), statt nur „wartet“ zu melden. Hat eine eigene Anweisung den Stau verstärkt, das im Bericht sagen.
 
