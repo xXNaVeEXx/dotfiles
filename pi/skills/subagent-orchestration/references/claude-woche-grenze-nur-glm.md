@@ -15,7 +15,8 @@
 - Platzteilung (Leitstand: „solange die andere Spur wartende Claude-Arbeit hat, höchstens EIN Claude-Platz“) heißt: JEDE Spur
   hält höchstens einen Claude-Lauf, nicht null. Hält die eigene Spur keinen und die andere einen, darf (und soll) genau ein
   eigener Claude-Lauf starten – nicht aus Vorsicht auf „keine wartende Claude-Arbeit“ der anderen Spur warten. Läuft der eigene
-  eine, erst nach dessen Ende den nächsten (Reihenfolge: wartende Prüfung vor neuem Paket). Fertige Pakete weiter ohne Claude
+  eine, erst nach dessen Ende den nächsten (Reihenfolge: wartende Prüfung vor neuem Paket); `next` bietet dann trotzdem das
+  nächste Paket an – nicht starten. Fertige Pakete weiter ohne Claude
   voranbringen (Endlauf, `abnahme`, Einbau); das Paket, dessen Prüfer warten muss, bekommt die Zelle „wartet auf Claude-Prüfung
   (<Modell>)“. Kleine, belegte Nacharbeit-Fixes dürfen nach Leitstand-OK ohne Zweitprüfung einbauen. Die Platzregel im Journal
   wörtlich quittieren – dann korrigiert der Leitstand Fehlauslegungen früh.
@@ -63,6 +64,15 @@
   einreihen; große Nacharbeiten (Sicherheit) schon. Gleiches Brief-Muster gilt für einen Worker, den ein Anbieter-Ratenlimit
   mitten im Paket beendet hat und dessen Endlauf rot ist: neuer Worker (Paketmodell) mit Brief „M1..Mn“ aus den roten
   Schritt-Logs (Audit-Test + Datei:Zeile, Handbuch-Drift → Generator neu laufen lassen, ERGEBNIS-Schlusszeile); nicht Resume.
+- Beendet ein Worker mit `ERGEBNIS: teilweise`, weil ein nötiger Pfad nicht in den exklusiven Pfaden seines Briefs lag (typisch:
+  UI + Verträge fertig, aber die Gateway-Handler der neuen RPCs fehlen → Klick endet in der echten App mit Fehler): erst
+  Besitzer prüfen (`grep -ln '^- \`<pfad>' spuren/*/wp/*.md`; gehört der Pfad nur schon eingebauten/fertigen Paketen und keinem
+  offenen, ist er frei), dann selbst `vorgaben/<WP>.pfade` um den Pfad ergänzen (`sort -u`), Journalzeile „Eigenentscheidung,
+  an L0 zur Kenntnis“ (der Leitstand bestätigt solche Prüfungen), Nacharbeit-Brief `nacharbeit/<WP>.md` (Pflichtpunkte je
+  fehlendem Handler mit echtem Dispatcher-Test, ehrliche Offen-Liste, Schlusszeile MUSS `ERGEBNIS: fertig – …` lauten, sonst
+  blockt `integ`), neuer Worker mit Paketmodell, Zelle `nacharbeit läuft <runId> <modell>`. Ist der Pfad dagegen von einem
+  offenen Paket besetzt: „offen für L0“ statt Eigenentscheidung. Vorab im Brief solcher Pakete (UI + neue RPCs) den Backend-Pfad
+  gleich in die Pfade aufnehmen oder die Handler einem Paket mit Pfad zuweisen.
 - Ist das Claude-Tor ganz zu (`quota.sh anthropic` meldet NEIN), bietet `wpq.py next` Claude-Pakete als „glm (statt
   sonnet: anthropic-Kontingent)“ an – das ist die Ausweichregel des Werkzeugs, keine Freigabe. Bei der Weisung „nur Pakete
   mit Modell-Spalte glm“ das Angebot NICHT starten, Journalzeile. Schon gelaufene
@@ -80,13 +90,15 @@
   Den Volltext selbst aus `session.jsonl` des Reviewer-Laufs ziehen (letzter Assistant-Text, der `REVIEW:` enthält) und in die
   Review-Datei schreiben; die Benachrichtigung enthält oft nur Lernpass-Rauschen.
 - „check läuft (N min)“ über 60 min bei gleichzeitigen Bauten mehrerer Spuren auf dem Remote-Rechner ist Warteschlange, kein
-  Hänger: `ps -eo pid,etimes,args | grep -E 'wpq.py check|rb.sh'` – solange `rb.sh --_inner`-Prozesse laufen, nichts tun.
-  Ein Herzschlag mit `WARTE-ENDE herzschlag` ist nur der Zeitablauf: Stand lesen, neu starten, keine Meldung an den Nutzer nötig.
+  Hänger: `ps -eo pid,etimes,args | grep -E 'wpq.py check|rb.sh'` – solange `rb.sh --_inner`-Prozesse laufen, nichts tun;
+  `grep '^STEP' logs/wpq-check-<wp>.log` zeigt, welcher Schritt zuletzt grün wurde. Ein Herzschlag mit `WARTE-ENDE herzschlag`
+  ist nur der Zeitablauf: Stand lesen, neu starten, keine Meldung an den Nutzer nötig.
   Vor jedem Neustart `pgrep -af 'warte.sh <Spur>'` gegenlesen (0 = neu starten, 1 = läuft schon): Die Abschlussmeldung eines
   schon ersetzten Herzschlags kommt oft erst nach dem Neustart; kurz nach dem Ende kann `pgrep` den endenden Alten noch zählen –
-  nach dem Neustart nochmals zählen, es muss genau 1 sein. Die Dauermeldung „worker hat bash 240 s offen“ eines
-  Workers im Endlauf ist dasselbe Warten, kein Hänger: nicht steuern, nur mit einer Zeile quittieren (bei Zweifel das
-  nextest-/Schritt-Log auf frische Zeitstempel prüfen).
+  nach dem Neustart nochmals zählen, es muss genau 1 sein (`pgrep` im selben Tool-Block wie `bg_run` sieht den neuen schon:
+  ein einzelner Treffer dort ist der NEUE, nicht der alte). Die Dauermeldung „worker hat bash 240 s offen“ eines
+  Workers im Endlauf ist dasselbe Warten, kein Hänger – sie wiederholt sich alle paar Minuten über Stunden: nicht steuern,
+  höchstens mit einer Zeile quittieren (steigt die Turn-Zahl oder das Schritt-Log, ist alles gut).
 - Endet ein Worker durch einen Anbieterfehler (Ratenlimit „HTTP 424 … throttle_terminal“, Absturz) oder das Zeitlimit
   („timed out after 14400000ms“) und die Meldung klingt nach „fertig“: Zustand belegen statt neu starten – `git log` im
   Worktree, `git status`, `wpq.py abnahme`, und
