@@ -39,6 +39,10 @@ der Auftrag „halte die Statusseite aktuell“ beginnt mit Punkt 1 und 2, nicht
    seit …“, Rechnername, Checklisten-Haken abgeschlossener Phasen) und sie berichtigen oder zeitlos fassen. Ändert der
    Nutzer einen Grenzwert, die alte Zahl in der ganzen Datei suchen (`grep -n '<alte Zahl> %'`), nicht nur im Kopf.
 5. Dem Nutzer sagen, was live ist (Zahlen, Takt des Timers) und was nur je Runde erneuert wird (der Handtext).
+6. Datum und Uhrzeit für jeden Handtext, jeden Eintrag in Stand- und Entscheidungsdatei und jeden Auftrag an eine
+   Spur im selben Befehl mit `date '+%d.%m %H:%M'` holen, nie aus dem Verlauf schätzen. Grund: Nach einer Faltung des
+   Kontexts oder einem Wecken durch den Watchdog liegt die letzte bekannte Uhrzeit Stunden zurück; ein falsch
+   datierter Eintrag verfälscht die Hochrechnung des Kontingents und die Reihenfolge im Journal.
 
 ## 3. Läuft der Einbau wirklich noch – und merkt die Spur, wenn er fertig ist?
 
@@ -186,7 +190,7 @@ erfüllen.
 Wird ein Prüfschritt im Einbau rot, obwohl das Paket die genannten Dateien nicht angefasst hat, stehen die Fehler
 schon im gemeinsamen Zweig. Dann zuerst das verursachende Paket finden (Dateipfad der Meldung gegen
 `git log --first-parent --oneline -- <datei>` im gemeinsamen Zweig) und klären, warum der Schritt dort nicht lief.
-Zwei Formen:
+Drei Formen:
 
 **a) Bedingter Schritt löst beim Gegenstück nicht aus** (z. B. der Build für eine zweite Plattform):
 
@@ -207,16 +211,34 @@ Pakete nach verbotenen Aufrufen durchsuchen und in EINEM Paket liegen):
    Testschritt, nicht bei Lint und Typprüfung), Selbsttest fahren, atomar ersetzen, Entscheidung mit dem Preis
    festhalten (wenige Minuten je Schlusstest).
 
-Für beide Formen:
+**c) Baustein wird in einem Testschritt ALLEIN gebaut, im Schlusstest der meisten Pakete aber nur im Gesamtbau**
+(z. B. der Läufer der Ende-zu-Ende-Tests, den nur Pakete mit diesem Schritt einzeln bauen):
 
-3. Die Altfehler EINMAL beheben lassen, mit Vorrang, weil jeder weitere Einbau daran scheitert: durch die Spur, die
+1. Erkennungszeichen in der Fehlermeldung: ein nicht auflösbarer Import zusammen mit dem Hinweis, das Gesuchte liege
+   hinter einem Schalter (Rust: „unresolved import“ und „gated behind the `<feature>` feature“). Dann das Manifest
+   des Bausteins lesen: Nennt es den Schalter bei der Abhängigkeit nicht, fehlt er dort seit dem verursachenden
+   Paket. Grund, warum dessen Schlusstest grün war: Im Gesamtbau schaltet ein anderes Paket denselben Schalter ein,
+   und der Bau vereinigt die Schalter aller Pakete; erst der Einzelbau zeigt die Lücke.
+2. Den Befehl des roten Schritts im Testskript lesen (baut er `-p <baustein>` allein?) und im Queue-Werkzeug einen
+   kurzen Schritt ergänzen, der den Baustein einmal allein baut, sobald ein Paket ohne diesen Testschritt den
+   Baustein, einen seiner direkten Abnehmer oder ein Manifest anfasst. Vor dem Austausch die Plan-Funktion mit
+   einigen Beispiel-Dateilisten aufrufen (soll den Schritt enthalten / soll nicht, und kein Doppel, wenn der
+   Testschritt ohnehin läuft), Selbsttest fahren, atomar ersetzen.
+3. Der Fix ist eine Zeile im Manifest. Die Spur, die das verursachende Paket gebaut hat, behebt sie; die andere Spur
+   fasst das Manifest nicht an, arbeitet ihr rotes Paket nicht nach und darf einen Wächter setzen, der ihren Einbau
+   nach dem Fix von selbst neu startet.
+
+Für alle Formen:
+
+4. Die Altfehler EINMAL beheben lassen, mit Vorrang, weil jeder weitere Einbau daran scheitert: durch die Spur, die
    das verursachende Paket gebaut hat, als kleinen Integrationsfix in einem eigenen Worktree vom aktuellen Stand
    (Stellen mit Datei und Zeile nennen, „nur diese Stellen, keine Logik“), danach den gescheiterten Einbau neu
    starten. Liegt das verursachende Paket noch offen, stattdessen im Paket, das die Fehler zuerst trifft, mit
    Zusatzfreigabe der fremden Dateien.
-4. Der anderen Spur und laufenden Nacharbeitern sagen, welche Meldungen nicht ihre sind: Ein Rot NUR wegen dieser
+5. Der anderen Spur und laufenden Nacharbeitern sagen, welche Meldungen nicht ihre sind: Ein Rot NUR wegen dieser
    Stellen wird nicht nachgearbeitet, sondern nach dem Fix durch Einmischen des gemeinsamen Zweigs und einen neuen
    Schlusstest erledigt; eigene Verstöße in anderen Dateien behebt jedes Paket selbst. Grund: Sonst beheben zwei
    Pakete dieselben Zeilen, und der zweite Einbau endet im Konflikt.
-5. Dem Nutzer sagen, seit wann der gemeinsame Zweig rot ist, welche Fälle die Änderung am Werkzeug abdeckt und dass
-   sie nicht jeden denkbaren Fall fängt; ein voller Lauf über alle Pakete gehört in die Abschlussprüfung der Welle.
+6. Dem Nutzer sagen, seit wann der gemeinsame Zweig rot ist, welche Fälle die Änderung am Werkzeug abdeckt und dass
+   sie nicht jeden denkbaren Fall fängt (Bausteine, die nie allein gebaut werden, bleiben verdeckt); ein voller Lauf
+   über alle Pakete, einmal je Baustein einzeln, gehört in die Abschlussprüfung der Welle.
