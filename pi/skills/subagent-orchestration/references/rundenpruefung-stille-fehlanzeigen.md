@@ -65,6 +65,24 @@ Solange ein eigener Schlusstest oder Einbau läuft, weckt sich die Spur spätest
 die Endmarke. Grund: Ein abgekoppelter Lauf meldet sein Ende nicht an die Sitzung; ohne kurzen Wecker bleiben nach
 jedem Schlusstest beide knappen Plätze bis zum nächsten langen Wecker leer.
 
+Bricht ein Schritt auf dem entfernten Bau-Rechner mit dem Abbruchcode 255 ab, oder melden die Spuren mehrere solche
+Abbrüche kurz nacheinander, die Deutung der Spur nicht übernehmen, sondern selbst belegen:
+
+1. Das Ende des Schritt-Logs lesen. Steht dort, dass der Rechner nicht mehr antwortet, ist die Verbindung weg; 255 ist
+   der Code des Fernzugriffs selbst, kein Testfehler und kein Zeichen für Last.
+2. Die Erreichbarkeit prüfen (Status des VPN, ein kurzer Fernzugriff mit Zeitgrenze) und in der Startzeile der
+   laufenden Schritte lesen, auf welchem Rechner sie jetzt bauen. Fällt der Bau-Wrapper auf einen Ausweich-Rechner
+   mit nur einem Bau zugleich zurück, laufen alle Schlusstests beider Spuren hintereinander.
+3. Beiden Spuren im selben Auftrag sagen: Der Rechner ist weg; ein Schritt mit diesem Code wird wiederholt, nie
+   nachgearbeitet; es läuft ein Bau zugleich; die Reihenfolge für den Einzelplatz (zuerst, woran die meisten Pakete
+   hängen: laufende Schlusstests, dann wartende Einbauten, dann Wiederholungen, zuletzt neue Worker-Läufe); kein
+   laufender Lauf wird abgebrochen.
+4. Dem Nutzer den Handgriff nennen (Rechner einschalten) und die Folge in Zahlen (wie lange ein Einbau jetzt dauert).
+
+Grund: Die Spuren deuten den Abbruch als Überlast durch zu viele gleichzeitige Läufe und drosseln sich selbst oder
+arbeiten ein gesundes Paket nach; der Ausfall bleibt über Stunden unbemerkt, weil der Ausweich-Rechner still
+weiterbaut.
+
 Dreht ein Einbau mehrere Runden, weil sich der gemeinsame Zweig währenddessen bewegt (jede Runde ein voller
 Schlusstest), die Spuren beim Einbau abwechseln lassen: Haben beide etwas einbaufertig, wartet die eine, bis das
 Paket der anderen drin ist. Die Regel nur für diesen Fall fassen; hat nur eine Spur etwas bereit, baut sie sofort ein.
@@ -109,7 +127,13 @@ erfüllen.
    Obergrenze nur für den knappen Anbieter, das Modell je Lauf mit ausgeben und nur dessen Läufe zählen. Ist ein Platz
    frei und stehen in der Queue Pakete mit „prüfen“, „wartet auf Slot“ oder einer bereiten Nacharbeit, den Grund
    belegen: das Start-Werkzeug der Spur selbst fragen (`<queue-werkzeug> next <Spur>`). Es nennt das Tor, das sperrt
-   (Kontingent, Arbeitsspeicher, Abhängigkeit).
+   (Kontingent, Arbeitsspeicher, Abhängigkeit). Als Leitstand dabei immer einen eigenen Sperr-Ordner benutzen (die
+   Umgebungsvariable des Werkzeugs für den Sperr-Ordner auf einen Wegwerf-Ordner setzen, danach löschen). Grund: Die
+   Abfrage ist kein reines Lesen; sie reserviert die angebotenen Pakete einige Minuten für die abgefragte Spur. Die
+   andere Spur zählt diese Reservierung als belegten Platz und sieht „Anbieter voll“, obwohl ein Platz frei ist, und
+   die Probe des Leitstands erzeugt genau den Stau, den sie sucht. Meldet eine Spur „voll“ bei weniger Läufen im
+   Register als erlaubt, zuerst die Reservierungsdateien im Sperr-Ordner ansehen (Zeitstempel, Paketliste); eine
+   Reservierung aus einer eigenen Probe atomar leeren.
 2. Nennt das Start-Werkzeug eine andere Zahl laufender Läufe als das Register, oder bietet es für ein Paket ein
    anderes Modell an als dessen Modell-Spalte, zählt seine eigene Zählung falsch. Die Zeilen suchen, die es zählt,
    und gegen das Register halten. Zwei häufige Ursachen:
@@ -235,10 +259,23 @@ Für alle Formen:
    (Stellen mit Datei und Zeile nennen, „nur diese Stellen, keine Logik“), danach den gescheiterten Einbau neu
    starten. Liegt das verursachende Paket noch offen, stattdessen im Paket, das die Fehler zuerst trifft, mit
    Zusatzfreigabe der fremden Dateien.
+   Im selben Auftrag die Zusatzfreigabe für die Dateien des Fix erteilen, die nicht in der Pfadliste des Pakets
+   stehen, und nach dem Start des Fix-Einbaus das Log seiner Abnahme lesen. Scheitert sie an Vollständigkeits-
+   Prüfungen (Handbuch- oder Tour-Eintrag fehlt, Bericht fehlt), obwohl nur der Fix geändert wurde, im Queue-Werkzeug
+   beheben: Diese Prüfungen überspringen, wenn der gemeinsame Zweig schon einen Einbau-Commit dieses Pakets trägt
+   (Suche nach der Einbau-Betreffzeile mit der Paket-Kennung). Die Prüfung fremder Pfade bleibt bestehen. Vor dem
+   Austausch an einem eingebauten Paket (liefert nichts) und zwei offenen (melden weiter) proben, den Selbsttest über
+   die Kopie fahren, atomar ersetzen. Grund: Ein Folge-Einbau enthält nur den Fix-Diff; die Abnahme erwartet aber die
+   Lieferteile des ganzen Pakets, und die Spur hilft sich sonst mit Schein-Änderungen (Leerzeile im Handbuch), während
+   alle wartenden Einbauten eine Schlusstest-Runde verlieren.
 5. Der anderen Spur und laufenden Nacharbeitern sagen, welche Meldungen nicht ihre sind: Ein Rot NUR wegen dieser
    Stellen wird nicht nachgearbeitet, sondern nach dem Fix durch Einmischen des gemeinsamen Zweigs und einen neuen
    Schlusstest erledigt; eigene Verstöße in anderen Dateien behebt jedes Paket selbst. Grund: Sonst beheben zwei
    Pakete dieselben Zeilen, und der zweite Einbau endet im Konflikt.
+   Dasselbe gilt für einen einzelnen roten Test in einem Teil des Programms, den kein laufendes Paket anfasst, wenn
+   er zum ersten Mal auftritt und sein Fehlerbild zeitabhängig ist (Zähler um eins daneben, Warten auf ein
+   Hintergrund-Einlesen): den Schlusstest EINMAL wiederholen lassen, als Merkposten festhalten, erst bei Wiederholung
+   einen eigenen Fix beauftragen.
 6. Dem Nutzer sagen, seit wann der gemeinsame Zweig rot ist, welche Fälle die Änderung am Werkzeug abdeckt und dass
    sie nicht jeden denkbaren Fall fängt (Bausteine, die nie allein gebaut werden, bleiben verdeckt); ein voller Lauf
    über alle Pakete, einmal je Baustein einzeln, gehört in die Abschlussprüfung der Welle.

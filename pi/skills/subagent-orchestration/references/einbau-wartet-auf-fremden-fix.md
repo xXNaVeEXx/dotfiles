@@ -14,15 +14,33 @@ Ergänzt references/claude-woche-grenze-nur-glm.md (Abschnitte zu `integ`, Wäch
   (`while pgrep -af 'wpq.py integ' | grep -v pgrep; do sleep 20; done`), dann `CLAW_MEM=… LUMI_REMOTE_JOBS=… python3 wpq.py
   integ <WP>` im Vordergrund des Wächters und als letzte Zeile `echo WPQ_EXIT=$?`. Die Abschluss-Benachrichtigung weckt den
   Orchestrator; Marker = ein eindeutiges Stück der Fix-Änderung (Feature-Name in der Cargo.toml), nicht der Commit-Betreff.
+  Der Wächter kann den Einbau starten, ohne dass die Benachrichtigung schon kam: bei jedem Herzschlag-Ende `wpq.py stand`
+  lesen (`integ läuft (N min)`) und den Fix mit `git fetch` + `git show origin/<branch>:<datei> | grep -c <Marker>` prüfen.
 - Skript-Datei und `bg_run` NIE im selben Tool-Block: beide Aufrufe laufen parallel, die Datei fehlt noch (Exit 127
   „No such file“). Erst schreiben, im nächsten Aufruf starten, danach per `pgrep -af <skriptname>` prüfen, dass genau eine
   Instanz läuft.
 - Eigene Einbauten/Endläufe überwachen: spätestens 10 min nach dem Start und danach im Takt des Herzschlags
   `tail logs/bg-integ-<wp>.out` auf `WPQ_EXIT` lesen – ein roter Einbau bleibt sonst unbemerkt liegen, weil der abgekoppelte
-  `setsid nohup`-Einbau sich nicht von selbst meldet und nur der Herzschlag (Zeitablauf) kommt.
+  `setsid nohup`-Einbau sich nicht von selbst meldet und nur der Herzschlag (Zeitablauf) kommt. Vorsicht: die Datei kann
+  vom ALTEN Lauf stammen (Zeitstempel/`WPQ_INTEG … pid=` prüfen), solange der neue Lauf noch in einem anderen Log schreibt.
 - Ein Paket mit Modell-Spalte glm, das bei geschlossenem glm-Tor mit sonnet gebaut wird, bekommt vorab
   `sed -i 's#Dein Modell: <alt>#Dein Modell: anthropic/claude-sonnet-5-5#'` im Brief und eine `.pfade`-Kopie des
   Vorgängerpakets (Handbuch/i18n), bevor `wpq.py wt` + Worker laufen.
 - Prüfer-Ergebnis aus `session.jsonl` ziehen: letzte Assistant-Nachricht, deren Text `REVIEW:` enthält (Inhalt ist
   Zeichenkette oder Liste von `{text}`-Teilen), nach `spuren/<Spur>/review-<wp>.md`; P2 bei `ok` als Merkposten, danach
   Einbau.
+- Fehlt einem Paket der Anschluss an einen geteilten Hotspot (z. B. `mod.rs` einer CLI-Bereichsgruppe, in die jedes
+  Paket seine Gruppe einhängt): Supervisor-Anfrage des Workers mit Option A beantworten (Zusatzfreigabe), sobald der
+  Besitzer-Check zeigt, dass kein anderes OFFENES Paket die Datei anfasst: `.pfade` um die Datei + Ordner ergänzen,
+  nur die Anschlusszeile im Muster der Nachbargruppe (`#[path = "<gruppe>/mod.rs"] pub mod <gruppe>;`), Folgepakete der
+  Gruppe hängen ihre Module in `<gruppe>/mod.rs` ein, nicht im Hotspot (Merkposten); Journalzeile „Eigenentscheidung, an
+  L0 zur Kenntnis“. Die Antwort per `subagent_supervisor reply` – spätere „wartet auf Supervisor“-Meldungen sind dann
+  überholt und brauchen kein Steer.
+- Ist ein Remote-Bauhost offline (nextest `EXIT=255`, „server … not responding“): das ist Verbindungsverlust, kein
+  Testfehler und keine Hostlast – nie nacharbeiten, den Schritt nach Rückkehr bzw. auf dem Ausweichrechner wiederholen.
+  Dort läuft nur EIN Bau zugleich (`rb.sh` wartet selbst); keine weiteren vollen Endläufe dazustellen, solange eigene
+  warten, Einbauten und Endläufe der Reihe nach, keinen laufenden abbrechen. Worker bauen/prüfen trotzdem weiter
+  (Claude-Plätze unberührt).
+- Watchdog „90 min kein Fortschritt“: zuerst belegen statt eingreifen (`pgrep -af 'wpq.py (integ|check)'`, `ps -o etime`,
+  Log-Zeitstempel, Journal der anderen Spur) – oft nur lange Endläufe mehrerer Spuren hintereinander; Blocker + nächster
+  Schritt als eine Journalzeile, sonst nichts.
