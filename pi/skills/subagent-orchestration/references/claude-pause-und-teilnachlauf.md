@@ -27,27 +27,43 @@
   `python3 - <<'PY'` → `import wpq, pathlib; o=wpq.Out(pathlib.Path('logs/….log')); rc=wpq.run_check('<WP>', o, {'cargo-check','clippy'})`
   (`run_check(wid, out, only=set_von_Schrittnamen)`; es gibt keinen CLI-Schalter dafür; `Out` verlangt ein `Path`, keinen
   String). Der Einbau (`integ`) fährt ohnehin den vollen Endlauf; die Zelle nennt „grün bis auf <Schritt>, behoben HEAD
-  <sha>, Nachlauf läuft“. Hat ein Teil-Check dabei ein einzelnes UI-/Vitest-Zeitlimit oder einen Zeit-/Index-Test in einer
-  FREMDEN Datei (nicht im Diff des Pakets), ist es Lastflake: nur die betroffenen Schritte (`{'ui'}` bzw. `{'nextest','clippy'}`)
-  wiederholen, nicht neu bauen.
+  <sha>, Nachlauf läuft“. Einbau-Skript davor mit Marker-Prüfung (`grep -q 'WPQ_CHECK_…_EXIT=0' <log> || exit 9`), damit kein
+  Einbau bei rotem Nachlauf startet. Hat ein Teil-Check dabei ein einzelnes UI-/Vitest-Zeitlimit oder einen Zeit-/Index-Test
+  in einer FREMDEN Datei (nicht im Diff des Pakets), ist es Lastflake: nur die betroffenen Schritte (`{'ui'}` bzw.
+  `{'nextest','clippy'}`) wiederholen, nicht neu bauen.
 - `RB_WAIT Slot … belegt` im Schritt-Log gefolgt von `EXIT=143` nach ~30 min = Wartegrenze auf einen freien Bau-Platz,
   kein Codefehler (wie 255 bei Verbindungsverlust): das Start-Skript unverändert neu starten (`sed` auf neuen Log-Namen).
 - Mehrere Checks derselben Spur nie parallel auf den Build-Host: ein Start-Skript je Check, jedes wartet auf das vorige
   (`TMPDIR=$C/tmpdir`, `CLAW_MEM=7G LUMI_REMOTE_JOBS=2`).
 - `wpq.py check|integ <WP> --help` führt den Befehl AUS (Hilfe wird nicht ausgewertet) – nie `--help` an wpq-Unterbefehle hängen.
-- Start-Skript und `bg_run` darauf nie im selben Tool-Block anlegen/starten (Exit 127: Datei existiert beim Start noch nicht).
+- Start-Skript und `bg_run` darauf nie im selben Tool-Block anlegen/starten (Exit 127: Datei existiert beim Start noch nicht);
+  ebenso Prüfauftrag-Datei und `cat >`-Heredoc nicht im selben Block mit einem davon abhängigen Aufruf in falschem Verzeichnis
+  (relativen Pfad prüfen: `spuren/<Spur>/review-auftrag/…`, nicht `review-auftrag/…`).
 
 ## Prüfer-Ergebnis lesen und Nacharbeit einleiten
 - Der Prüfer-Lauf meldet im Benachrichtigungstext oft nur die letzte Zeile (z. B. eine Gedächtnis-Floskel „Nothing to save.“),
   nicht seinen Befund. Volltext aus der Session-Datei holen:
   `jq -r 'select(.type=="message" and .message.role=="assistant") | .message.content[]? | select(.type=="text") | .text' <…/<runId>/run-0/session.jsonl> | grep -nE 'REVIEW:|\[P[12]\]'`
-  (Pfad steht in der Meldung; ohne jq: python3 über die JSONL-Zeilen, letzte Assistenten-Nachricht mit `REVIEW:`). Erst danach
-  Urteil `ok|Mängel` in Queue/Journal tragen.
+  (Pfad steht in der Meldung; ohne jq: python3 über die JSONL-Zeilen, letzte Assistenten-Nachricht mit `REVIEW:`; den Anfang
+  ab dem ersten `[P1]` ebenfalls lesen, nicht nur das Ende). Erst danach Urteil `ok|Mängel` in Queue/Journal tragen.
 - `REVIEW: Mängel` mit P1 (Sicherheit) → Nacharbeit-Brief `nacharbeit/<WP>.md` (P1 zuerst mit kleinstem sicheren Weg und
   Begründungspflicht, P2 danach, Bericht/Status ehrlich anpassen, Schlusszeile `ERGEBNIS: fertig|teilweise`, Check bis grün,
   `abnahme`), Worker mit demselben Modell wie der Bau; Zelle „REVIEW: Mängel (…); läuft <Kennung> <modell>“.
   Danach Nachprüfung nur des Fix-Diffs (Prüfauftrag `<WP>-fix.md`, Diff `alterHEAD..neuerHEAD`) durch ein Claude-Modell
   (andere Familie als der Bauer); Einbau erst bei Prüfurteil `ok` UND grünem Endlauf – beides getrennt in der Zelle führen.
+- Der Prüfer zählt nicht als Worker und darf schon PARALLEL zum laufenden/wartenden Endlauf starten, sobald `abnahme` OK und
+  der Claude-Platz frei ist. Ergibt er `Mängel`, das Endlauf-Skript sofort per `bg_kill` stoppen (alter HEAD, nach der
+  Nacharbeit wertlos; wartende Skripte, die per `pgrep` darauf warten, laufen dann weiter) und Prüfung+Check nach dem Fix neu.
+  Sind schon 2 Worker aktiv, wartet die Nacharbeit auf einen freien Platz (Brief vorher schreiben; Zelle „Start wartet auf
+  Worker-Platz“).
+- Typische P1-Funde bei glm-gebauten Paketen (als Prüffragen in Aufträge übernehmen): ungeprüfte Dauer-/Zeitarithmetik auf
+  RPC-Eingaben (`checked_mul`/`checked_add`), eingecheckte ts-rs-Typen ≠ Rust-DTOs (Export neu fahren und einchecken),
+  Hintergrundschleife startet erst beim ersten RPC statt beim Gateway-Start, Standardaktion ohne Produktionsaufrufer
+  (Erfolg ohne Agent-Turn), `sh -c` mit Nutzerstring ohne Längendeckel/Freigabe, Test oder Modul nicht in den `mod`-Baum
+  eingehängt (toter Code als Beleg zitiert).
+- Merge-Konflikt beim Einbau in einer GENERIERTEN Datei (z. B. `docs/manual/handbuch.html`): nie von Hand mischen, den
+  Generator (`node tools/manual-gen.mjs`) auf dem gemergten Stand neu laufen lassen, `--check` prüfen, Merge-Commit, Einbau
+  neu abgekoppelt starten.
 - Prüfer-Befunde, die kein Blocker sind (P2), sofort mit Datei:Zeile in den Merkposten-Sammler schreiben, nicht in Nacharbeit.
 - Fragt ein Worker per Supervisor-Anfrage nach Zusatzpfad (erzeugte Datei wie `docs/manual/handbuch.html`, die ui-Tests
   verlangen): wenn die Entscheidungsliste es für Pakete mit Handbuch-Fragment ohnehin erlaubt, `vorgaben/<WP>.pfade` nach
