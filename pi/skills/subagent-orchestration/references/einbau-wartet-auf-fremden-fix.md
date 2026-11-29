@@ -8,12 +8,16 @@ Ergänzt references/claude-woche-grenze-nur-glm.md (Abschnitte zu `integ`, Wäch
   dem Fix der besitzenden Spur). Queue-Zelle `geprüft ok; wartet auf Integrationsfix <baustein> (<Spur>)`, Journalzeile;
   eine bestandene Prüfung bleibt gültig und wird nicht wiederholt. Die Zelle steht nach dem Fehlschlag auf `fehler check
   rot` – per `sed -i 's#^\(| <WP> |.*| \)fehler check rot |#\1<neuer Text> |#'` ersetzen und mit `grep` gegenlesen.
+  Die Zelle ändert sich auch selbst (`integrieren`, wenn der nächste Lauf startet) – das sed-Ziel vorher mit `grep` lesen.
 - Neustart nicht von Hand abwarten, sondern ein Wächter-Skript `$C/.warte-<fix>.sh` per `bg_run` (isAgent false,
-  surviveReload true, Timeout ≥ 4 h): Schleife `git show HEAD:<Pfad der Fix-Datei> | grep -q <Marker>` im
+  surviveReload true): Schleife `git show HEAD:<Pfad der Fix-Datei> | grep -q <Marker>` im
   Integrationsbranch-Checkout (alle 60 s), danach warten, bis kein `wpq.py integ` mehr läuft
-  (`while pgrep -af 'wpq.py integ' | grep -v pgrep; do sleep 20; done`), dann `CLAW_MEM=… LUMI_REMOTE_JOBS=… python3 wpq.py
-  integ <WP>` im Vordergrund des Wächters und als letzte Zeile `echo WPQ_EXIT=$?`. Die Abschluss-Benachrichtigung weckt den
-  Orchestrator; Marker = ein eindeutiges Stück der Fix-Änderung (Feature-Name in der Cargo.toml), nicht der Commit-Betreff.
+  (`while pgrep -af 'wpq.py integ' | grep -v pgrep; do sleep 20; done`), dann den Einbau **abgekoppelt** starten
+  (`setsid nohup bash $C/.start-<wp>-integ.sh > logs/bg-integ-<wp>.out 2>&1 < /dev/null &`) und das Wächter-Skript
+  endet. NIE den Einbau im Vordergrund des Wächters laufen lassen: das bg_run-Zeitlimit (z. B. 4 h) tötet sonst den
+  laufenden Einbau mitten im Endlauf (Exit 143, Merge-Stand bleibt) – das Limit gilt nur dem Warten. Die
+  Abschluss-Benachrichtigung des Wächters weckt den Orchestrator; Marker = ein eindeutiges Stück der Fix-Änderung
+  (Feature-Name in der Cargo.toml), nicht der Commit-Betreff.
   Der Wächter kann den Einbau starten, ohne dass die Benachrichtigung schon kam: bei jedem Herzschlag-Ende `wpq.py stand`
   lesen (`integ läuft (N min)`) und den Fix mit `git fetch` + `git show origin/<branch>:<datei> | grep -c <Marker>` prüfen.
 - Skript-Datei und `bg_run` NIE im selben Tool-Block: beide Aufrufe laufen parallel, die Datei fehlt noch (Exit 127
@@ -23,6 +27,10 @@ Ergänzt references/claude-woche-grenze-nur-glm.md (Abschnitte zu `integ`, Wäch
   `tail logs/bg-integ-<wp>.out` auf `WPQ_EXIT` lesen – ein roter Einbau bleibt sonst unbemerkt liegen, weil der abgekoppelte
   `setsid nohup`-Einbau sich nicht von selbst meldet und nur der Herzschlag (Zeitablauf) kommt. Vorsicht: die Datei kann
   vom ALTEN Lauf stammen (Zeitstempel/`WPQ_INTEG … pid=` prüfen), solange der neue Lauf noch in einem anderen Log schreibt.
+  Bei rotem Ausgang IMMER erst den roten Schritt lesen (`grep -nE '^STEP .*EXIT=[1-9]' logs/wpq-check-<wp>.log`):
+  `EXIT=255` (nextest) ohne Testnamen = Verbindungsverlust des Bauhosts oder Speicher-Notbremse der Wache, kein
+  Testfehler → Einbau einmal abgekoppelt neu starten (mit `TMPDIR` auf Platte), nichts nacharbeiten; `EXIT=100` mit
+  `FAIL`-Zeilen = echter Fehler.
 - Ein Paket mit Modell-Spalte glm, das bei geschlossenem glm-Tor mit sonnet gebaut wird, bekommt vorab
   `sed -i 's#Dein Modell: <alt>#Dein Modell: anthropic/claude-sonnet-5-5#'` im Brief und eine `.pfade`-Kopie des
   Vorgängerpakets (Handbuch/i18n), bevor `wpq.py wt` + Worker laufen.
@@ -41,6 +49,16 @@ Ergänzt references/claude-woche-grenze-nur-glm.md (Abschnitte zu `integ`, Wäch
   Dort läuft nur EIN Bau zugleich (`rb.sh` wartet selbst); keine weiteren vollen Endläufe dazustellen, solange eigene
   warten, Einbauten und Endläufe der Reihe nach, keinen laufenden abbrechen. Worker bauen/prüfen trotzdem weiter
   (Claude-Plätze unberührt).
+- RAM-Notbremse (Swap ≥ 85 %, `/tmp` ist tmpfs und > 90 % voll): `df /tmp` + `free -m` vor jedem schweren Start lesen;
+  solange `/tmp` > 90 % steht, keinen zweiten schweren Schritt neben einen laufenden Bau stellen (auch keinen Check, der
+  nur auf den Bauplatz wartet – er belegt Speicher und wird von der Wache mitgezählt), nichts Großes nach `/tmp`
+  (`TMPDIR=$C/tmpdir` auf Platte). Ein eigenes, nur wartendes Skript beenden: erst `pstree -p <pid>` lesen, dann gezielt
+  `kill <pid>` auf die Prozesskette; `pkill -f <muster>` NIE mit dem Muster in der eigenen Befehlszeile (tötet den
+  eigenen Tool-Aufruf, Exit 143, und die Folgezeilen laufen nicht – Journalzeile danach prüfen).
+- Worker läuft ins Zeitlimit (`Subagent timed out after 14400000ms`), Arbeit aber committed: Worktree-Stand lesen
+  (`git status -sb`, `git log`, Bericht-Schlusszeile `ERGEBNIS:`), `wpq.py abnahme <WP>`, Queue-Zelle `teilweise/…`,
+  danach die Checks abgekoppelt und der Reihe nach (Skript mit `check A; check B`), nicht als eigener Worker-Neustart.
+  Ein alter roter Check-Log bezieht sich auf den Stand VOR den späteren Commits (`WPQ_HEAD` im Log mit `git log` vergleichen).
 - Watchdog „90 min kein Fortschritt“: zuerst belegen statt eingreifen (`pgrep -af 'wpq.py (integ|check)'`, `ps -o etime`,
   Log-Zeitstempel, Journal der anderen Spur) – oft nur lange Endläufe mehrerer Spuren hintereinander; Blocker + nächster
   Schritt als eine Journalzeile, sonst nichts.
