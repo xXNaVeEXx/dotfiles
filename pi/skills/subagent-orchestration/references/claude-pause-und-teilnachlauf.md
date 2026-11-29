@@ -27,24 +27,37 @@
   `python3 - <<'PY'` → `import wpq, pathlib; o=wpq.Out(pathlib.Path('logs/….log')); rc=wpq.run_check('<WP>', o, {'cargo-check','clippy'})`
   (`run_check(wid, out, only=set_von_Schrittnamen)`; es gibt keinen CLI-Schalter dafür; `Out` verlangt ein `Path`, keinen
   String). Der Einbau (`integ`) fährt ohnehin den vollen Endlauf; die Zelle nennt „grün bis auf <Schritt>, behoben HEAD
-  <sha>, Nachlauf läuft“. Hat ein Teil-Check dabei ein einzelnes UI-/Vitest-Zeitlimit in einer FREMDEN Testdatei (nicht
-  im Diff des Pakets), ist es Lastflake: nur Schritt `ui` per `{'ui'}` wiederholen, nicht neu bauen.
+  <sha>, Nachlauf läuft“. Hat ein Teil-Check dabei ein einzelnes UI-/Vitest-Zeitlimit oder einen Zeit-/Index-Test in einer
+  FREMDEN Datei (nicht im Diff des Pakets), ist es Lastflake: nur die betroffenen Schritte (`{'ui'}` bzw. `{'nextest','clippy'}`)
+  wiederholen, nicht neu bauen.
 - `RB_WAIT Slot … belegt` im Schritt-Log gefolgt von `EXIT=143` nach ~30 min = Wartegrenze auf einen freien Bau-Platz,
   kein Codefehler (wie 255 bei Verbindungsverlust): das Start-Skript unverändert neu starten (`sed` auf neuen Log-Namen).
 - Mehrere Checks derselben Spur nie parallel auf den Build-Host: ein Start-Skript je Check, jedes wartet auf das vorige
   (`TMPDIR=$C/tmpdir`, `CLAW_MEM=7G LUMI_REMOTE_JOBS=2`).
+- `wpq.py check|integ <WP> --help` führt den Befehl AUS (Hilfe wird nicht ausgewertet) – nie `--help` an wpq-Unterbefehle hängen.
+- Start-Skript und `bg_run` darauf nie im selben Tool-Block anlegen/starten (Exit 127: Datei existiert beim Start noch nicht).
 
 ## Prüfer-Ergebnis lesen und Nacharbeit einleiten
 - Der Prüfer-Lauf meldet im Benachrichtigungstext oft nur die letzte Zeile (z. B. eine Gedächtnis-Floskel „Nothing to save.“),
   nicht seinen Befund. Volltext aus der Session-Datei holen:
   `jq -r 'select(.type=="message" and .message.role=="assistant") | .message.content[]? | select(.type=="text") | .text' <…/<runId>/run-0/session.jsonl> | grep -nE 'REVIEW:|\[P[12]\]'`
-  (Pfad steht in der Meldung). Erst danach Urteil `ok|Mängel` in Queue/Journal tragen.
+  (Pfad steht in der Meldung; ohne jq: python3 über die JSONL-Zeilen, letzte Assistenten-Nachricht mit `REVIEW:`). Erst danach
+  Urteil `ok|Mängel` in Queue/Journal tragen.
 - `REVIEW: Mängel` mit P1 (Sicherheit) → Nacharbeit-Brief `nacharbeit/<WP>.md` (P1 zuerst mit kleinstem sicheren Weg und
   Begründungspflicht, P2 danach, Bericht/Status ehrlich anpassen, Schlusszeile `ERGEBNIS: fertig|teilweise`, Check bis grün,
   `abnahme`), Worker mit demselben Modell wie der Bau; Zelle „REVIEW: Mängel (…); läuft <Kennung> <modell>“.
+  Danach Nachprüfung nur des Fix-Diffs (Prüfauftrag `<WP>-fix.md`, Diff `alterHEAD..neuerHEAD`) durch ein Claude-Modell
+  (andere Familie als der Bauer); Einbau erst bei Prüfurteil `ok` UND grünem Endlauf – beides getrennt in der Zelle führen.
+- Prüfer-Befunde, die kein Blocker sind (P2), sofort mit Datei:Zeile in den Merkposten-Sammler schreiben, nicht in Nacharbeit.
 - Fragt ein Worker per Supervisor-Anfrage nach Zusatzpfad (erzeugte Datei wie `docs/manual/handbuch.html`, die ui-Tests
   verlangen): wenn die Entscheidungsliste es für Pakete mit Handbuch-Fragment ohnehin erlaubt, `vorgaben/<WP>.pfade` nach
   dem Muster eines früheren Pakets anlegen, per `subagent_supervisor reply` antworten (Diff nur eigenes Fragment, Abweichung
   im Bericht) und eine Journalzeile schreiben.
-- Läuft ein Worker ins Zeitlimit (4 h), trotzdem Stand sichern: Worktree-Status/Log lesen, fehlende ERGEBNIS-Zeile im Bericht
+- Läuft ein Worker ins Zeitlimit, trotzdem Stand sichern: Worktree-Status/Log lesen, fehlende ERGEBNIS-Zeile im Bericht
   selbst nachtragen erst nach grünem Check, dann `abnahme`.
+- Standard-Worker-Limit bei `subagent` ist 30 min – bei Nacharbeit/großen Paketen gleich `options:{timeoutMs:7200000}` mitgeben;
+  ist ein Lauf mit uncommittetem Baum „timed out“, nicht neu starten, sondern `subagent({action:"resume", async:true, id,
+  message, options:{timeoutMs:…}})` (`async` top-level, `timeoutMs` in options).
+- Das Modell der Queue-Spalte ist verbindlich: Pakete nur damit starten, auch wenn `wpq.py next` ein Ersatzmodell anbietet
+  (Ausnahme nur auf Leitstand-Ansage); ein mit abweichendem Modell gebautes Paket bekommt vor dem Einbau Pflicht-Prüfung durch
+  das Spalten-Modell. Die „240 s bash offen“-Meldungen der Worker sind harmlos und werden nur quittiert.
