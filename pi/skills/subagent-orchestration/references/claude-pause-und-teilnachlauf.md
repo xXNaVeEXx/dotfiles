@@ -24,8 +24,27 @@
   Als eigener Commit im Worktree (`fix(claw): <WP> clippy collapsible_if`), Journalzeile mit Datei:Zeile der Funde.
 - Nicht den ganzen Check (nextest dauert Stunden) wiederholen: nur die betroffenen Schritte nachfahren, abgekoppelt hinter den
   laufenden Checks (`while pgrep -f '<anderes start-skript>'; do sleep 30; done`) mit
-  `python3 - <<'PY'` → `import wpq; o=wpq.Out('logs/….log'); rc=wpq.run_check('<WP>', o, {'cargo-check','clippy'})`
-  (`run_check(wid, out, only=set_von_Schrittnamen)`; es gibt keinen CLI-Schalter dafür). Der Einbau (`integ`) fährt ohnehin den
-  vollen Endlauf; die Zelle nennt „grün bis auf <Schritt>, behoben HEAD <sha>, Nachlauf läuft“.
+  `python3 - <<'PY'` → `import wpq, pathlib; o=wpq.Out(pathlib.Path('logs/….log')); rc=wpq.run_check('<WP>', o, {'cargo-check','clippy'})`
+  (`run_check(wid, out, only=set_von_Schrittnamen)`; es gibt keinen CLI-Schalter dafür; `Out` verlangt ein `Path`, keinen
+  String). Der Einbau (`integ`) fährt ohnehin den vollen Endlauf; die Zelle nennt „grün bis auf <Schritt>, behoben HEAD
+  <sha>, Nachlauf läuft“. Hat ein Teil-Check dabei ein einzelnes UI-/Vitest-Zeitlimit in einer FREMDEN Testdatei (nicht
+  im Diff des Pakets), ist es Lastflake: nur Schritt `ui` per `{'ui'}` wiederholen, nicht neu bauen.
+- `RB_WAIT Slot … belegt` im Schritt-Log gefolgt von `EXIT=143` nach ~30 min = Wartegrenze auf einen freien Bau-Platz,
+  kein Codefehler (wie 255 bei Verbindungsverlust): das Start-Skript unverändert neu starten (`sed` auf neuen Log-Namen).
 - Mehrere Checks derselben Spur nie parallel auf den Build-Host: ein Start-Skript je Check, jedes wartet auf das vorige
   (`TMPDIR=$C/tmpdir`, `CLAW_MEM=7G LUMI_REMOTE_JOBS=2`).
+
+## Prüfer-Ergebnis lesen und Nacharbeit einleiten
+- Der Prüfer-Lauf meldet im Benachrichtigungstext oft nur die letzte Zeile (z. B. eine Gedächtnis-Floskel „Nothing to save.“),
+  nicht seinen Befund. Volltext aus der Session-Datei holen:
+  `jq -r 'select(.type=="message" and .message.role=="assistant") | .message.content[]? | select(.type=="text") | .text' <…/<runId>/run-0/session.jsonl> | grep -nE 'REVIEW:|\[P[12]\]'`
+  (Pfad steht in der Meldung). Erst danach Urteil `ok|Mängel` in Queue/Journal tragen.
+- `REVIEW: Mängel` mit P1 (Sicherheit) → Nacharbeit-Brief `nacharbeit/<WP>.md` (P1 zuerst mit kleinstem sicheren Weg und
+  Begründungspflicht, P2 danach, Bericht/Status ehrlich anpassen, Schlusszeile `ERGEBNIS: fertig|teilweise`, Check bis grün,
+  `abnahme`), Worker mit demselben Modell wie der Bau; Zelle „REVIEW: Mängel (…); läuft <Kennung> <modell>“.
+- Fragt ein Worker per Supervisor-Anfrage nach Zusatzpfad (erzeugte Datei wie `docs/manual/handbuch.html`, die ui-Tests
+  verlangen): wenn die Entscheidungsliste es für Pakete mit Handbuch-Fragment ohnehin erlaubt, `vorgaben/<WP>.pfade` nach
+  dem Muster eines früheren Pakets anlegen, per `subagent_supervisor reply` antworten (Diff nur eigenes Fragment, Abweichung
+  im Bericht) und eine Journalzeile schreiben.
+- Läuft ein Worker ins Zeitlimit (4 h), trotzdem Stand sichern: Worktree-Status/Log lesen, fehlende ERGEBNIS-Zeile im Bericht
+  selbst nachtragen erst nach grünem Check, dann `abnahme`.
