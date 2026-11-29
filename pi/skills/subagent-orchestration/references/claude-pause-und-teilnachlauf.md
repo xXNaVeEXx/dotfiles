@@ -15,6 +15,9 @@
   'warte.sh <Spur>'` = genau 1. Keine kürzeren Takte. Endet er früher (`WARTE-ENDE fertig <runId>` = ein Lauf wurde fertig,
   `WARTE-ENDE frei anthropic` = Tor offen), Stand lesen, sichern bzw. Wiederanlauf, denselben Herzschlag neu starten.
   Die `bg_kill`-Bestätigung des alten Herzschlags kommt nachträglich als Meldung – nur kurz quittieren.
+- Kündigt der Leitstand die Grenze vorher an („Claude-Woche 76 %, Grenze zwischen 01:45 und 03:30“): kein neues Claude-BAU-Paket
+  mehr starten (es fiele mitten im Lauf in die Pause); der Claude-Platz gehört den Prüfungen (zuerst Fix-Diff-Prüfung mit allen
+  P1 einzeln, dann Prüfung fertig gebauter glm-Pakete).
 
 ## Check nur wegen eines mechanischen Lint-Funds rot
 - Rote Schritt-Zeile lesen (`grep '^STEP' logs/bg-…out`), dann das Schritt-Log OHNE Rauschzeilen (Warnungen über gelöschte
@@ -22,6 +25,12 @@
 - Besteht der Fund nur aus `clippy::collapsible_if` (Edition 2024): verschachteltes `if let … { if … { … } }` zu einer
   let-Kette `if let … && …` zusammenziehen (auch bei `else if let`); der Fix ist rein mechanisch, kein Prüf-Umlauf nötig.
   Als eigener Commit im Worktree (`fix(claw): <WP> clippy collapsible_if`), Journalzeile mit Datei:Zeile der Funde.
+- Nur der Windows-Schritt rot mit „unused import“: Test-Modul hat unix-only-Tests (`#[cfg(unix)]`), der Import wird nur dort
+  genutzt → `#[cfg(unix)]` auch an den Import. Unix-only-Testdatei ganz hinter `#[cfg(all(test, unix))] mod …;` hängen.
+- Genau ein nextest-Test rot, Panik „left: "" right: <Meldung>“ in einem Test des EIGENEN Pakets, der ein Ereignis direkt nach
+  einem Endsignal liest: Rennen zwischen zwei Kanälen (Endsignal kann vor der Nachricht eintreffen). Im Test auf die Meldung
+  warten (Polling-Helfer mit Frist) statt sofort zu lesen, im Bericht als beobachtetes Rennen vermerken; Nachlauf nur
+  `{'nextest','windows'}`.
 - Nicht den ganzen Check (nextest dauert Stunden) wiederholen: nur die betroffenen Schritte nachfahren, abgekoppelt hinter den
   laufenden Checks (`while pgrep -f '<anderes start-skript>'; do sleep 30; done`) mit
   `python3 - <<'PY'` → `import wpq, pathlib; o=wpq.Out(pathlib.Path('logs/….log')); rc=wpq.run_check('<WP>', o, {'cargo-check','clippy'})`
@@ -31,6 +40,9 @@
   Einbau bei rotem Nachlauf startet. Hat ein Teil-Check dabei ein einzelnes UI-/Vitest-Zeitlimit oder einen Zeit-/Index-Test
   in einer FREMDEN Datei (nicht im Diff des Pakets), ist es Lastflake: nur die betroffenen Schritte (`{'ui'}` bzw.
   `{'nextest','clippy'}`) wiederholen, nicht neu bauen.
+- Rot im Einbau-Endlauf (`integ`: „Runde 1: Endlauf voll … ROT“) heißt: Merge ist schon im Integrationszweig-Arbeitsstand, der
+  Fehler gehört dem Paket. Schritt-Log lesen, im Paket-Worktree beheben, `abnahme`, Einbau-Skript neu starten (wartet auf das
+  vorige Skript per `pgrep`).
 - `RB_WAIT Slot … belegt` im Schritt-Log gefolgt von `EXIT=143` nach ~30 min = Wartegrenze auf einen freien Bau-Platz,
   kein Codefehler (wie 255 bei Verbindungsverlust): das Start-Skript unverändert neu starten (`sed` auf neuen Log-Namen).
 - Mehrere Checks derselben Spur nie parallel auf den Build-Host: ein Start-Skript je Check, jedes wartet auf das vorige
@@ -39,6 +51,7 @@
 - Start-Skript und `bg_run` darauf nie im selben Tool-Block anlegen/starten (Exit 127: Datei existiert beim Start noch nicht);
   ebenso Prüfauftrag-Datei und `cat >`-Heredoc nicht im selben Block mit einem davon abhängigen Aufruf in falschem Verzeichnis
   (relativen Pfad prüfen: `spuren/<Spur>/review-auftrag/…`, nicht `review-auftrag/…`).
+- Queue-Zelle mit `sed '<Nr>s…'` setzen ist fragil (Zeilennummern wandern): per python über die Zeile `| <WP-ID> |` ersetzen.
 
 ## Prüfer-Ergebnis lesen und Nacharbeit einleiten
 - Der Prüfer-Lauf meldet im Benachrichtigungstext oft nur die letzte Zeile (z. B. eine Gedächtnis-Floskel „Nothing to save.“),
@@ -51,16 +64,21 @@
   `abnahme`), Worker mit demselben Modell wie der Bau; Zelle „REVIEW: Mängel (…); läuft <Kennung> <modell>“.
   Danach Nachprüfung nur des Fix-Diffs (Prüfauftrag `<WP>-fix.md`, Diff `alterHEAD..neuerHEAD`) durch ein Claude-Modell
   (andere Familie als der Bauer); Einbau erst bei Prüfurteil `ok` UND grünem Endlauf – beides getrennt in der Zelle führen.
+- Sind die Mängel klein und rein dokumentarisch/mechanisch (cfg-Gate, ehrlicher Bericht, Testaufbau≠Bestand benennen), selbst
+  beheben (ein Commit, `abnahme`) statt Worker zu starten; Fix-Diff-Prüfer danach trotzdem, seine P2 ebenfalls selbst beheben.
 - Der Prüfer zählt nicht als Worker und darf schon PARALLEL zum laufenden/wartenden Endlauf starten, sobald `abnahme` OK und
   der Claude-Platz frei ist. Ergibt er `Mängel`, das Endlauf-Skript sofort per `bg_kill` stoppen (alter HEAD, nach der
   Nacharbeit wertlos; wartende Skripte, die per `pgrep` darauf warten, laufen dann weiter) und Prüfung+Check nach dem Fix neu.
   Sind schon 2 Worker aktiv, wartet die Nacharbeit auf einen freien Platz (Brief vorher schreiben; Zelle „Start wartet auf
   Worker-Platz“).
+- Ein Nacharbeit-Worker, der am Commit-Hook scheitert („Commit subject ≤72 Zeichen“, „Conventional Commits“), korrigiert das
+  selbst; nicht eingreifen.
 - Typische P1-Funde bei glm-gebauten Paketen (als Prüffragen in Aufträge übernehmen): ungeprüfte Dauer-/Zeitarithmetik auf
   RPC-Eingaben (`checked_mul`/`checked_add`), eingecheckte ts-rs-Typen ≠ Rust-DTOs (Export neu fahren und einchecken),
   Hintergrundschleife startet erst beim ersten RPC statt beim Gateway-Start, Standardaktion ohne Produktionsaufrufer
   (Erfolg ohne Agent-Turn), `sh -c` mit Nutzerstring ohne Längendeckel/Freigabe, Test oder Modul nicht in den `mod`-Baum
-  eingehängt (toter Code als Beleg zitiert).
+  eingehängt (toter Code als Beleg zitiert), unix-only-Testcode ohne `cfg(unix)`, Bericht gibt Testaufbau (Fake-Uhr,
+  nachgebaute Zustände) als Bestandsverhalten aus.
 - Merge-Konflikt beim Einbau in einer GENERIERTEN Datei (z. B. `docs/manual/handbuch.html`): nie von Hand mischen, den
   Generator (`node tools/manual-gen.mjs`) auf dem gemergten Stand neu laufen lassen, `--check` prüfen, Merge-Commit, Einbau
   neu abgekoppelt starten.
