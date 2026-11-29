@@ -197,27 +197,44 @@ Alles in einem Zug umstellen und erst danach berichten; die Pause hat mehrere Te
 1. Sofort frisch beim Anbieter messen (Mess-Werkzeug mit Erzwingen-Schalter, nicht die Limits-Datei lesen) und erst dann antworten.
    Grund: Die Limits-Datei ist ein Zwischenspeicher, und der Anbieter setzt den Verbrauch manchmal mitten in der Woche zurück. Wer
    den alten Wert zitiert, widerspricht dem Nutzer mit einer veralteten Zahl und muss ein zweites Mal gefragt werden.
+   Den Abrufzeitpunkt in der Antwort des Sammlers gegen die Uhr halten. Ist er älter als die Meldung des Nutzers, den Sammler
+   direkt mit Verfallszeit null aufrufen (Umgebungsvariable des Sammlers). Grund: Der Erzwingen-Schalter des Sammel-Befehls
+   greift nicht bei jedem Sammler bis zum Abruf durch; die Datei wirkt dann frisch geschrieben, enthält aber den alten Abruf.
 2. Mit jedem vorhandenen Zugang messen (Agenten-Token und Login des Anbieter-Werkzeugs); stimmen beide überein, gilt der Wert.
    Danach den Zwischenspeicher über den regulären Aktualisierungs-Befehl nachziehen und das Tor-Skript erneut fragen.
    Die Rücksetzzeit der Woche neu lesen: Ein Zurücksetzen durch den Nutzer verschiebt sie meist nicht, die Wache behält dann ihr Ende.
-3. Prüfen, warum die eigene Messung alt war. Häufig steigt die eigene Probe früh aus, sobald der Login des Anbieter-Werkzeugs wieder
+3. Zeigt auch die frische Messung kein Zurücksetzen (Wert über dem Tor, Rücksetzzeit unverändert), die Meldung trotzdem als
+   Freigabe dieses Anbieters behandeln und nicht zurückfragen. Sie heißt oft „ich habe dort ein Zurücksetzen frei“, nicht „ich
+   habe zurückgesetzt“.
+   - In der Entscheidungsdatei nach einer früheren gleichen Ansage für denselben oder den anderen Anbieter suchen und deren
+     Mechanik und Zahl wieder benutzen.
+   - Die Freigabe als befristete Ausnahme im Tor setzen (Ausnahme-Datei: Anbieter, Schwelle, Frist = Rücksetzzeit der Woche,
+     Grund mit Datum), nicht die Standard-Schwelle im Tor-Skript ändern. Grund: Die Ausnahme verfällt von selbst, und nach
+     dem Zurücksetzen gilt wieder die Zahl, die der Nutzer zuletzt ausdrücklich genannt hat.
+   - Den Hinweis-Dienst des Projekts starten, der den Nutzer an der Ausnahme-Schwelle auf dem Bildschirm benachrichtigt und
+     die Ausnahme löscht, sobald sich die Rücksetzzeit ändert; dazu eine Wache für den Leitstand knapp unter der Schwelle.
+   - Im Bericht: gemessener Wert, „so habe ich dich verstanden“, die neue Zahl mit Frist, was an der Schwelle geschieht, und
+     dass er eine andere Zahl nennen kann. Denselben Text in die Nutzer-Liste.
+   - Den Spuren die Ersatzregeln der Sperre ausdrücklich aufheben (Pakete wieder nach Modell-Spalte, Zweitprüfung wieder durch
+     den anderen Anbieter); was schon mit dem Ersatzmodell läuft oder gebaut ist, bleibt und wird nicht neu gebaut.
+4. Prüfen, warum die eigene Messung alt war. Häufig steigt die eigene Probe früh aus, sobald der Login des Anbieter-Werkzeugs wieder
    gültig ist, und überlässt die Messung einem anderen Dienst mit längerem Takt.
-4. Prüfen, ob in der Zwischenzeit überhaupt gearbeitet wurde: Lücke in den Watchdog-Protokollen suchen und mit
+5. Prüfen, ob in der Zwischenzeit überhaupt gearbeitet wurde: Lücke in den Watchdog-Protokollen suchen und mit
    `journalctl -t systemd-sleep` gegen Schlafphasen des Rechners halten. Stand der Rechner, die Spuren im Wecktext anweisen, jede
    Zelle „läuft <Kennung>“ gegen das Lauf-Register zu prüfen, bevor sie etwas Neues starten. Im Bericht nur sagen, was belegt ist
    (von wann bis wann, wer den Schlaf angefordert hat); das Warum als Vermutung kennzeichnen, in Bericht UND Dateien gleich.
    Grund: Der Nutzer richtet seine Handgriffe nach der genannten Ursache, und eine als Tatsache notierte Vermutung wird von jeder
    späteren Runde abgeschrieben.
-5. Jede Spur wecken, in einem Text: Sperre und alle Einschränkungen wegen der Grenze aufgehoben; Reihenfolge erst die wartenden
+6. Jede Spur wecken, in einem Text: Sperre und alle Einschränkungen wegen der Grenze aufgehoben; Reihenfolge erst die wartenden
    Prüfungen (schwerste zuerst), dann Einbau, dann neue Pakete nach Modell-Spalte; Worker-Obergrenze unverändert; Quittung.
    Auf welchem Anbieter die Spur-Sitzungen danach laufen, nach dem Abstand beider Anbieter zu ihrer Grenze entscheiden: Sie gehören
    auf den, dessen Hochrechnung bis zum Wochenwechsel trägt. Bleiben sie auf dem bisher freien, dessen Wert und den erwarteten
    Zeitpunkt seiner Grenze in die Entscheidung schreiben und bei jedem Wecken nachziehen. Grund: Der bisher freie Anbieter hat
    während der Sperre alles getragen und ist oft selbst nur noch wenige Stunden von seiner Grenze entfernt
    (siehe „Der freie Anbieter wird selbst knapp“).
-6. Leitstand-Weckabstand zurückstellen, Tor-frei-Wache und lange Aufsichten beenden, Aufsichten im Normaltakt und eine
+7. Leitstand-Weckabstand zurückstellen, Tor-frei-Wache und lange Aufsichten beenden, Aufsichten im Normaltakt und eine
    Kontingent-Wache auf die Grenze neu starten, bevor wieder Worker starten. Je Anbieter mit eigener Grenze eine Wache.
-7. Im Bericht sagen: neuer Wert, Abstand zur unveränderten Grenze, Rücksetzzeit, und was damit wieder erlaubt ist (neue Worker,
+8. Im Bericht sagen: neuer Wert, Abstand zur unveränderten Grenze, Rücksetzzeit, und was damit wieder erlaubt ist (neue Worker,
    nächste Welle).
 
 ## Voller Zwischenspeicher (/tmp) hält eine Spur an
