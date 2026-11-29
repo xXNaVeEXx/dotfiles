@@ -28,9 +28,20 @@ Ergänzt references/claude-woche-grenze-nur-glm.md (Abschnitte zu `integ`, Wäch
   `setsid nohup`-Einbau sich nicht von selbst meldet und nur der Herzschlag (Zeitablauf) kommt. Vorsicht: die Datei kann
   vom ALTEN Lauf stammen (Zeitstempel/`WPQ_INTEG … pid=` prüfen), solange der neue Lauf noch in einem anderen Log schreibt.
   Bei rotem Ausgang IMMER erst den roten Schritt lesen (`grep -nE '^STEP .*EXIT=[1-9]' logs/wpq-check-<wp>.log`):
-  `EXIT=255` (nextest) ohne Testnamen = Verbindungsverlust des Bauhosts oder Speicher-Notbremse der Wache, kein
-  Testfehler → Einbau einmal abgekoppelt neu starten (mit `TMPDIR` auf Platte), nichts nacharbeiten; `EXIT=100` mit
+  `EXIT=255` (nextest/clippy/ui) ohne Testnamen = Verbindungsverlust des Bauhosts oder Speicher-Notbremse der Wache, kein
+  Testfehler → Einbau abgekoppelt neu starten (mit `TMPDIR` auf Platte), nichts nacharbeiten; `EXIT=100` mit
   `FAIL`-Zeilen = echter Fehler.
+- Wiederholte 255-Läufe (Speicherdruck anderer Projekte) nicht von Hand nachstarten, sondern EIN Schleifen-Skript
+  `$C/.start-<wp>-loop.sh` (abgekoppelt, `setsid nohup`): bis zu 4 Durchgänge; je Durchgang warten, bis kein `wpq.py
+  integ` mehr läuft (auch fremde Spur – Einbau-Wechselregel), ab Durchgang 2 `TMPDIR=… wpq.py integ <WP>` mit Ausgabe nach
+  `logs/bg-integ-<wp>.out` + `WPQ_EXIT=$?` anhängen; Ende bei `WPQ_EXIT=0` oder sobald im `STEP … EXIT=`-Log ein Schritt
+  mit Code ≠ 255 rot ist (echter Fehler → Skript meldet, der Orchestrator entscheidet); je Durchgang eine Zeile nach
+  `logs/<wp>-loop.log`. Hat der Leitstand die Wiederholungen begrenzt („nur einmal“) und später aufgehoben, die
+  aktuelle Weisung im Journal quittieren. Ein „Speicher-Tor: warte“ im Bau-Log ist ein Warten auf Swap, kein Hänger.
+- Ein freier Claude-Platz der eigenen Spur wird trotz Einbau-/Check-Stau genutzt (Leitstand-Weisung): Worker bauen Code,
+  ihre Tests reihen sich am Einzelplatz selbst ein. Ablauf: `wpq.py next` → `wpq.py wt <WP>` (eigener Tool-Block) →
+  Worker per `subagent` (Modell `…:high`, `options.timeoutMs`) → sofort `wpq.py status <WP> "läuft <Kennung> opus"` →
+  Journalzeile. Die von `next` genannte `acp_delegate`-Formel ist nur die Vorlage für Auftragstext, Modell und cwd.
 - Ein Paket mit Modell-Spalte glm, das bei geschlossenem glm-Tor mit sonnet gebaut wird, bekommt vorab
   `sed -i 's#Dein Modell: <alt>#Dein Modell: anthropic/claude-sonnet-5-5#'` im Brief und eine `.pfade`-Kopie des
   Vorgängerpakets (Handbuch/i18n), bevor `wpq.py wt` + Worker laufen.
