@@ -211,8 +211,8 @@ erfüllen.
 11. Quittung als Journalzeile verlangen und in der nächsten Runde am gestarteten Lauf belegen. Nennt eine Zelle noch
     „läuft <Kennung>“, das Register aber den Lauf nicht mehr, den Zustand dieses einen Laufs im Register nachlesen
     (`jq '{state, error}' <lauf-ordner>/status.json`: beendet, nie gestartet oder am Zeitlimit gescheitert), bevor
-    ein Hänger gemeldet wird. Ist ein Prüflauf seit mehr als ein paar Minuten
-    beendet und die Zelle sagt weiter „prüfen läuft“, das Urteil selbst nachlesen und der Spur nennen. Enthält die
+    ein Hänger gemeldet wird. Ist ein Prüflauf seit mehr als ein paar Minuten beendet und die Zelle sagt weiter
+    „prüfen läuft“, das Urteil selbst nachlesen und der Spur nennen. Enthält die
     Ausgabedatei des Prüfers kein Urteil, sondern nur den Text eines nachgelagerten Lernpasses, steht das Urteil im
     Mitschnitt des Laufs (`<sitzungsordner>/subagent-artifacts/<runId>_<agent>_transcript.jsonl`, nach dem
     Urteilswort suchen). Die Spur anweisen: Urteil in eine eigene Datei sichern, einbauen oder nacharbeiten, nächste
@@ -240,6 +240,15 @@ erfüllen.
     ihrer Modell-Spalte“ fassen, nie als „nehmt wieder <Anbieter>“. Grund: Die Spur liest die Freigabe als Auftrag,
     den freien Platz mit dem nächsten Paket zu füllen, gleich welches Modell es verlangt; ein großes Paket mit dem
     schwächeren Modell läuft Stunden, endet am Zeitlimit und braucht danach die teure Prüfung doch.
+14. Zeigt das Register KEINEN Lauf des knappen Anbieters, obwohl Prüfungen für ihn warten, die Obergrenze je Spur
+    im Start-Werkzeug lesen: Zählt sie die Läufe ALLER Anbieter, füllen die Bau-Läufe des freien Anbieters sie aus,
+    und das Werkzeug meldet „voll“ mit einer Liste, in der nur Pakete des anderen Anbieters stehen. Dann die Spur
+    anweisen, die wartende Prüfung sofort zusätzlich zu starten, solange der Arbeitsspeicher reicht (ein Prüfer
+    baut nichts und läuft neben dem Schlusstest des Pakets), und bei jeder Freigabe eines zweiten Anbieters
+    dazusagen: Der Platz des knappen Anbieters gehört Prüfungen und Nacharbeiten, auch wenn die Bau-Plätze der Spur
+    belegt sind. Grund: Die Spur füllt ihre Plätze mit dem, was das Start-Werkzeug anbietet, und liest „voll“ als
+    Startverbot auch für Prüfer; fertig gebaute Pakete warten dann auf ihre Zweitprüfung, während das Kontingent
+    des knappen Anbieters ungenutzt bleibt und die Queue dahinter steht.
 
 ## 6. Prüfschritt, der nicht bei jedem Paket läuft
 
