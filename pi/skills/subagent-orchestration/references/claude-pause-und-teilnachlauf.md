@@ -53,6 +53,12 @@
   verlangen): wenn die Entscheidungsliste es für Pakete mit Handbuch-Fragment ohnehin erlaubt, `vorgaben/<WP>.pfade` nach
   dem Muster eines früheren Pakets anlegen, per `subagent_supervisor reply` antworten (Diff nur eigenes Fragment, Abweichung
   im Bericht) und eine Journalzeile schreiben.
+- Einbau (`wpq.py integ`) lehnt einen Bericht mit Schlusszeile `ERGEBNIS: teilweise` ab (Meldung „MANGEL Bericht“; Prüfung
+  an `startswith("ERGEBNIS: fertig")`). Ist das Paket selbst vollständig und fehlt nur ein Anschluss an Dateien eines anderen
+  Pakets, Schlusszeile auf `ERGEBNIS: fertig – … offen: <Anschluss>` setzen (ehrlich, im Bericht benannt), den Anschluss als
+  Pflichtpunkt in den Brief des Pakets schreiben, das diese Dateien besitzt (+ Merkposten, Journal, Leitstand zur Kenntnis),
+  dann `abnahme` und den Einbau neu abgekoppelt starten. Ist wirklich Funktion des eigenen Pakets offen, bleibt `teilweise`
+  und es gibt Nacharbeit statt Einbau.
 - Läuft ein Worker ins Zeitlimit, trotzdem Stand sichern: Worktree-Status/Log lesen, fehlende ERGEBNIS-Zeile im Bericht
   selbst nachtragen erst nach grünem Check, dann `abnahme`.
 - Standard-Worker-Limit bei `subagent` ist 30 min – bei Nacharbeit/großen Paketen gleich `options:{timeoutMs:7200000}` mitgeben;

@@ -78,6 +78,11 @@ Abbrüche kurz nacheinander, die Deutung der Spur nicht übernehmen, sondern sel
    hängen: laufende Schlusstests, dann wartende Einbauten, dann Wiederholungen, zuletzt neue Worker-Läufe); kein
    laufender Lauf wird abgebrochen.
 4. Dem Nutzer den Handgriff nennen (Rechner einschalten) und die Folge in Zahlen (wie lange ein Einbau jetzt dauert).
+5. Meldet der Nutzer den Rechner zurück: Erreichbarkeit und freien Speicher dort selbst prüfen, dann beiden Spuren
+   ausdrücklich sagen, welche Notregeln damit enden (ein Bau zugleich, kein zweiter schwerer Schritt) und welche
+   bleiben (Obergrenze der Modell-Läufe, Zweitprüfung, Wiederholen bei Abbruchcode 255); laufende Bauten auf dem
+   Ausweich-Rechner laufen dort zu Ende. Grund: Der Bau-Wrapper wechselt von selbst zurück, die Spuren halten die
+   Notregeln aber weiter ein, bis sie jemand aufhebt.
 
 Grund: Die Spuren deuten den Abbruch als Überlast durch zu viele gleichzeitige Läufe und drosseln sich selbst oder
 arbeiten ein gesundes Paket nach; der Ausfall bleibt über Stunden unbemerkt, weil der Ausweich-Rechner still
@@ -179,6 +184,13 @@ erfüllen.
 7. Der wartenden Spur zugleich Arbeit geben, die ohne den knappen Platz geht: Nacharbeiten ohne schwerste Funde mit
    dem Modell des anderen Anbieters, danach prüft das starke Modell nur den Nacharbeit-Diff. Nacharbeiten mit
    schwersten Funden bleiben beim starken Modell.
+   Dasselbe gilt für Prüfungen, sobald der andere Anbieter wieder offen ist. Stehen in einer Spur mehrere Zellen
+   „Prüfer, sobald Platz frei“ hintereinander, die Prüfungen nach dem BAU-Modell verteilen: Was ein Modell des
+   knappen Anbieters gebaut hat, prüft der freie Anbieter sofort; nur was dessen stärkstes Modell gebaut hat, prüft
+   das zweite Modell des knappen Anbieters; der Fix-Diff einer Nacharbeit geht an den Prüfer zurück, der die Funde
+   gemeldet hat. Grund: Die Spur behält die Prüfer-Zuteilung aus der Zeit, in der der andere Anbieter gesperrt war,
+   und reiht alle Prüfungen hinter ihrem einen Platz auf; fertig gebaute Pakete und alles, was daran hängt, stehen
+   dann stundenlang, obwohl ein Prüfer bereitsteht.
 8. Meldet eine Spur „alle Plätze belegt“, die Läufe, die sie aufzählt, gegen das Register mit Modellspalte halten.
    Grund: Die Spur liest Ordnernamen aus dem Register und zählt Läufe des anderen Anbieters als belegte Plätze mit;
    der Platz bleibt dann leer, obwohl ihr eigenes Journal schlüssig klingt.
@@ -198,7 +210,8 @@ erfüllen.
     öffnen; im Bericht als Möglichkeit nennen.
 11. Quittung als Journalzeile verlangen und in der nächsten Runde am gestarteten Lauf belegen. Nennt eine Zelle noch
     „läuft <Kennung>“, das Register aber den Lauf nicht mehr, den Zustand dieses einen Laufs im Register nachlesen
-    (beendet oder nie gestartet), bevor ein Hänger gemeldet wird. Ist ein Prüflauf seit mehr als ein paar Minuten
+    (`jq '{state, error}' <lauf-ordner>/status.json`: beendet, nie gestartet oder am Zeitlimit gescheitert), bevor
+    ein Hänger gemeldet wird. Ist ein Prüflauf seit mehr als ein paar Minuten
     beendet und die Zelle sagt weiter „prüfen läuft“, das Urteil selbst nachlesen und der Spur nennen. Enthält die
     Ausgabedatei des Prüfers kein Urteil, sondern nur den Text eines nachgelagerten Lernpasses, steht das Urteil im
     Mitschnitt des Laufs (`<sitzungsordner>/subagent-artifacts/<runId>_<agent>_transcript.jsonl`, nach dem
@@ -206,8 +219,27 @@ erfüllen.
     Prüfung starten, und künftig immer den Mitschnitt lesen, wenn die Ausgabedatei kein Urteil hat. Grund: Die
     Ausgabedatei hält nur die LETZTE Antwort des Laufs; läuft danach noch ein Lernpass, überschreibt er das Urteil,
     die Spur findet nichts Auswertbares und wartet, während der Platz und alle abhängigen Pakete stehen.
+    Steht im Register „gescheitert“ mit einer Zeitlimit-Meldung, die Spur sofort anweisen: Baumstand als
+    Zwischen-Commit sichern, Bericht und Abnahme lesen (oft ist das Paket schon vollständig), nur für einen echten
+    Rest EINE Fortsetzung starten, und das Register künftig spätestens alle 10 min gegen ihre „läuft“-Zellen halten.
+    Grund: Ein Lauf, der am Zeitlimit endet, weckt die Spur nicht zuverlässig; die Zelle bleibt über Stunden auf
+    „läuft“, und der Platz steht leer.
+    Enden an einem Tag mehrere Läufe am Zeitlimit, die Ursache in ihren Logs suchen, bevor die Pakete als zu groß
+    gelten: die Wartezeilen auf einen Bau-Platz zählen. Wartet jeder Bau lange auf einen der knappen Bau-Plätze, die
+    Zeitlimits der Start-Formel im Queue-Werkzeug je Größenklasse anheben (Selbsttest, atomar ersetzen, Entscheidung
+    festhalten) und beiden Spuren sagen, dass die neuen Werte für neue Starts gelten. Grund: Warten auf einen
+    Bau-Platz kostet kein Kontingent; jede Fortsetzung lädt dagegen den ganzen Verlauf des Arbeiters neu und kostet
+    ein Vielfaches.
 12. Dem Nutzer den Engpass und den einen Handgriff nennen, der ihn löst (z. B. den ausgefallenen Build-Rechner
     einschalten), statt nur „wartet“ zu melden. Hat eine eigene Anweisung den Stau verstärkt, das im Bericht sagen.
+13. Je Runde das Modell jedes laufenden Laufs (Register) gegen die Modell-Spalte seines Pakets in der Queue halten,
+    vor allem nach einer Freigabe wie „der zweite Anbieter darf wieder“. Baut ein Lauf des günstigeren Anbieters ein
+    Paket, das dem starken Modell zugeteilt ist: nicht abbrechen; der Spur sagen, dass vor dem Einbau das starke
+    Modell prüft, dass kein davon abhängiges Paket vorher startet und dass ein Ersatzmodell nur auf Ansage des
+    Leitstands gilt; die Abweichung in der Entscheidungsdatei festhalten. Die Freigabe selbst immer als „Pakete nach
+    ihrer Modell-Spalte“ fassen, nie als „nehmt wieder <Anbieter>“. Grund: Die Spur liest die Freigabe als Auftrag,
+    den freien Platz mit dem nächsten Paket zu füllen, gleich welches Modell es verlangt; ein großes Paket mit dem
+    schwächeren Modell läuft Stunden, endet am Zeitlimit und braucht danach die teure Prüfung doch.
 
 ## 6. Prüfschritt, der nicht bei jedem Paket läuft
 
