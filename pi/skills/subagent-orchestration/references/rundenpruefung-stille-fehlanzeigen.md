@@ -192,10 +192,14 @@ erfüllen.
    füllt freie Plätze sofort selbst nach; eine eingebaute Fairness-Regel des Start-Werkzeugs greift oft nur in einer
    Betriebsart und ist nach einem Umschalten außer Betrieb. Und die abgebende Spur liest „starte keinen neuen“ als
    Startverbot ohne Ende; dann steht nach der Teilung sie ohne Lauf, und ein Platz bleibt wieder leer.
-   Ausnahme: Warten bei der abgebenden Spur kurze Prüfungen, die fertig gebaute Pakete zum Einbau freigeben, darf sie
-   den ersten frei werdenden Platz noch für genau diese nutzen (beim Namen nennen, nacheinander) und gibt ihn danach
-   mit einer festen Journalzeile ab („Platz frei für <Spur>“); die wartende Spur startet erst, wenn das Register
-   einen freien Platz zeigt UND diese Zeile steht.
+   Die Startbedingung der wartenden Spur kommt NUR aus dem Register: weniger Läufe des knappen Anbieters als erlaubt
+   UND eigener Zähler null. Die Abgabe nie an ein Zeichen der abgebenden Spur binden (Journalzeile „Platz frei“,
+   „nach meinen zwei Prüfungen“) und ihr keinen Vorgriff auf den frei werdenden Platz einräumen. Ihre kurzen
+   Prüfungen, die fertig gebaute Pakete zum Einbau freigeben, laufen auf ihrem EINEN Platz vor neuen Bau-Paketen;
+   einen zweiten Lauf startet sie nicht, solange die andere Spur einen hat oder starten will. Grund: Die abgebende
+   Spur findet nach jeder Prüfung die nächste dringende Prüfung oder Nacharbeit, das Zeichen kommt nie, und die
+   wartende Spur steht über Stunden ohne Lauf, obwohl ihr Journal die Regel genau befolgt. Hat eine eigene Regel
+   die Abgabe so gebunden, sie in der Entscheidungsdatei berichtigen und dem Nutzer den Fehler nennen.
 6. Laufen nach einem Start-Rennen (beide Spuren starten in derselben Minute) mehr Läufe als erlaubt, nichts
    abbrechen, aber die Start-Sperre NICHT als bloße Schwelle für beide aussprechen („kein Start, bis höchstens ein
    Lauf übrig ist“), sondern sofort mit der Teilung aus Schritt 5: wer den nächsten freien Platz bekommt. Grund: Die
