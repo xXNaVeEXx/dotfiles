@@ -65,6 +65,13 @@ Solange ein eigener Schlusstest oder Einbau läuft, weckt sich die Spur spätest
 die Endmarke. Grund: Ein abgekoppelter Lauf meldet sein Ende nicht an die Sitzung; ohne kurzen Wecker bleiben nach
 jedem Schlusstest beide knappen Plätze bis zum nächsten langen Wecker leer.
 
+Als Endmarke zählt nur die Ergebniszeile des GANZEN Laufs (Gesamtergebnis am Dateiende oder die Exit-Zeile des
+Lauf-Skripts), nie die Endmarke eines einzelnen Schritts. Vor der Meldung „Testlauf bestanden“ prüfen, ob der Prozess
+des Laufs noch lebt (`ps -eo pid,etime,cmd | grep '<queue-werkzeug> check'`), oder die Schritt-Zeilen im Log gegen
+die Schrittliste des Plans halten. Grund: Jeder Schritt schreibt seine eigene Endmarke mit Code 0; wer die letzte
+davon liest, meldet einen noch laufenden Lauf als bestanden. Ist das passiert, im nächsten Bericht ausdrücklich
+berichtigen und den Eintrag in der Stand-Datei mit „Berichtigung“ nachziehen.
+
 Bricht ein Schritt auf dem entfernten Bau-Rechner mit dem Abbruchcode 255 ab, oder melden die Spuren mehrere solche
 Abbrüche kurz nacheinander, die Deutung der Spur nicht übernehmen, sondern selbst belegen:
 
@@ -125,6 +132,16 @@ erfüllen.
 7. Die Hochrechnung im Bericht mit ihrer Messstrecke nennen (seit wann, wie viele Punkte) und bei jeder Runde aus dem
    längeren Abschnitt neu rechnen. Grund: Der Wert über eine oder zwei Stunden schwankt um ein Mehrfaches, wenn auch
    andere Projekte das Konto nutzen; eine Uhrzeit ohne diese Angabe liest der Nutzer als Zusage.
+8. Meldet die Wache, dass ein Anbieter kurz vor seiner Grenze steht, während noch Läufe von ihm laufen: neue Starts
+   sofort stoppen, nicht erst am Tor. Grund: Laufende Läufe halten nicht an und tragen den Wert allein über die
+   Grenze. Vor der Ansage die jüngste Regel für „Tor zu“ in der Entscheidungsdatei UND den Satz dazu in der Übersicht
+   lesen und die Ansage daran ausrichten; weicht sie ab, Entscheidung und Übersicht im selben Zug ändern. Grund: Über
+   mehrere Sperren entstehen verschiedene Fassungen („die Pakete bleiben zurück“ gegen „der andere Anbieter baut sie
+   mit“); die Spur bekommt sonst eine Regel, die dem widerspricht, was der Nutzer auf der Statusseite liest. Bewährte
+   Fassung, wenn auch der andere Anbieter knapp ist: Begonnene Pakete macht der andere fertig (Nacharbeit mit seinem
+   einen Modell, Prüfung des Fix-Diffs mit dem anderen), damit ihre Arbeitsordner nicht tagelang veralten; nicht
+   begonnene bleiben zurück, solange der andere eigene bereite Pakete hat; Prüfungen und Nacharbeiten gehen vor neuen
+   Bau-Paketen.
 
 ## 5. Wartet Arbeit, obwohl ein Platz frei ist?
 
@@ -175,6 +192,10 @@ erfüllen.
    füllt freie Plätze sofort selbst nach; eine eingebaute Fairness-Regel des Start-Werkzeugs greift oft nur in einer
    Betriebsart und ist nach einem Umschalten außer Betrieb. Und die abgebende Spur liest „starte keinen neuen“ als
    Startverbot ohne Ende; dann steht nach der Teilung sie ohne Lauf, und ein Platz bleibt wieder leer.
+   Ausnahme: Warten bei der abgebenden Spur kurze Prüfungen, die fertig gebaute Pakete zum Einbau freigeben, darf sie
+   den ersten frei werdenden Platz noch für genau diese nutzen (beim Namen nennen, nacheinander) und gibt ihn danach
+   mit einer festen Journalzeile ab („Platz frei für <Spur>“); die wartende Spur startet erst, wenn das Register
+   einen freien Platz zeigt UND diese Zeile steht.
 6. Laufen nach einem Start-Rennen (beide Spuren starten in derselben Minute) mehr Läufe als erlaubt, nichts
    abbrechen, aber die Start-Sperre NICHT als bloße Schwelle für beide aussprechen („kein Start, bis höchstens ein
    Lauf übrig ist“), sondern sofort mit der Teilung aus Schritt 5: wer den nächsten freien Platz bekommt. Grund: Die
@@ -208,6 +229,11 @@ erfüllen.
     Warteschlange, der Modell-Platz bleibt leer, und jedes Paket verliert die Dauer eines Schlusstests zweimal.
     Einen weiteren Schlusstest-Platz auf einem Rechner, den der Nutzer entlastet haben wollte, nicht von selbst
     öffnen; im Bericht als Möglichkeit nennen.
+    Wurde seit Stunden nichts eingebaut, obwohl mehrere Pakete gebaut sind, zuerst die Bau-Aufrufe mit ihrer Laufzeit
+    auflisten (`ps -eo pid,etime,cmd | grep <bau-wrapper>`) und in den jüngsten Schritt-Logs die Wartezeilen auf
+    einen Bau-Platz lesen. Stehen Tests der Arbeiter, Schlusstests und Einbauten in derselben Schlange und bewegt
+    sich jeder Schritt, ist das Andrang und kein Hänger: dem Nutzer genau so melden, mit der Zahl der fertig gebauten
+    Pakete, die auf Prüfung oder Einbau warten.
 11. Quittung als Journalzeile verlangen und in der nächsten Runde am gestarteten Lauf belegen. Nennt eine Zelle noch
     „läuft <Kennung>“, das Register aber den Lauf nicht mehr, den Zustand dieses einen Laufs im Register nachlesen
     (`jq '{state, error}' <lauf-ordner>/status.json`: beendet, nie gestartet oder am Zeitlimit gescheitert), bevor
