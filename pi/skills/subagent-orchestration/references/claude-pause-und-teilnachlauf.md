@@ -18,6 +18,13 @@
 - Kündigt der Leitstand die Grenze vorher an („Claude-Woche 76 %, Grenze zwischen 01:45 und 03:30“): kein neues Claude-BAU-Paket
   mehr starten (es fiele mitten im Lauf in die Pause); der Claude-Platz gehört den Prüfungen (zuerst Fix-Diff-Prüfung mit allen
   P1 einzeln, dann Prüfung fertig gebauter glm-Pakete).
+- Hebt der Leitstand diese Ansage später auf (Verbrauch stieg kaum): leerer Claude-Platz und keine Prüfung startbereit →
+  EIN Claude-Bau-Paket; fällige Prüfungen starten ZUSÄTZLICH (höchstens 2 anthropic-Läufe über alle Spuren, RAM avail > 6 GB),
+  Prüfungen vor einem zweiten Bau. `wpq.py next` bietet das nächste Paket unabhängig vom Modell-Platz an (oft glm) – für den
+  leeren Claude-Platz das erste offene Paket der Spalte sonnet/opus ohne offene Abhängigkeit selbst wählen, `wpq.py wt <WP>`
+  anlegen, Worker mit dem Spalten-Modell starten, Zelle sofort „läuft <Kennung> <modell>“, Journalquittung.
+- Zahlen für Berichte und Quittungen aus `wpq.py stand` und den Queue-Zellen nehmen, nicht aus dem Gedächtnis hochzählen
+  (der Leitstand prüft gegen die Queue; ein eben eingebautes Paket erscheint dort erst nach dem Endlauf).
 
 ## Check nur wegen eines mechanischen Lint-Funds rot
 - Rote Schritt-Zeile lesen (`grep '^STEP' logs/bg-…out`), dann das Schritt-Log OHNE Rauschzeilen (Warnungen über gelöschte
@@ -62,8 +69,9 @@
 - `REVIEW: Mängel` mit P1 (Sicherheit) → Nacharbeit-Brief `nacharbeit/<WP>.md` (P1 zuerst mit kleinstem sicheren Weg und
   Begründungspflicht, P2 danach, Bericht/Status ehrlich anpassen, Schlusszeile `ERGEBNIS: fertig|teilweise`, Check bis grün,
   `abnahme`), Worker mit demselben Modell wie der Bau; Zelle „REVIEW: Mängel (…); läuft <Kennung> <modell>“.
-  Danach Nachprüfung nur des Fix-Diffs (Prüfauftrag `<WP>-fix.md`, Diff `alterHEAD..neuerHEAD`) durch ein Claude-Modell
-  (andere Familie als der Bauer); Einbau erst bei Prüfurteil `ok` UND grünem Endlauf – beides getrennt in der Zelle führen.
+  Danach Nachprüfung nur des Fix-Diffs (Prüfauftrag `<WP>-fix.md`, Diff `alterHEAD..neuerHEAD`, jeden P1 einzeln belegen
+  lassen) durch ein Claude-Modell (andere Familie als der Bauer); Einbau erst bei Prüfurteil `ok` UND grünem Endlauf – beides
+  getrennt in der Zelle führen.
 - Sind die Mängel klein und rein dokumentarisch/mechanisch (cfg-Gate, ehrlicher Bericht, Testaufbau≠Bestand benennen), selbst
   beheben (ein Commit, `abnahme`) statt Worker zu starten; Fix-Diff-Prüfer danach trotzdem, seine P2 ebenfalls selbst beheben.
 - Der Prüfer zählt nicht als Worker und darf schon PARALLEL zum laufenden/wartenden Endlauf starten, sobald `abnahme` OK und
@@ -97,7 +105,8 @@
   selbst nachtragen erst nach grünem Check, dann `abnahme`.
 - Standard-Worker-Limit bei `subagent` ist 30 min – bei Nacharbeit/großen Paketen gleich `options:{timeoutMs:7200000}` mitgeben;
   ist ein Lauf mit uncommittetem Baum „timed out“, nicht neu starten, sondern `subagent({action:"resume", async:true, id,
-  message, options:{timeoutMs:…}})` (`async` top-level, `timeoutMs` in options).
+  message, options:{timeoutMs:…}})` (`async` top-level, `timeoutMs` in options). `subagents_enable` einmal vor dem ersten
+  `subagent`-Aufruf der Sitzung.
 - Das Modell der Queue-Spalte ist verbindlich: Pakete nur damit starten, auch wenn `wpq.py next` ein Ersatzmodell anbietet
   (Ausnahme nur auf Leitstand-Ansage); ein mit abweichendem Modell gebautes Paket bekommt vor dem Einbau Pflicht-Prüfung durch
   das Spalten-Modell. Die „240 s bash offen“-Meldungen der Worker sind harmlos und werden nur quittiert.
