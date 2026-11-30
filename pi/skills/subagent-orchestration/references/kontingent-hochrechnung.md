@@ -73,6 +73,13 @@ in einem halben Tag aufgebraucht.
    wenn der freie Anbieter noch Pakete und Abstand zu seiner eigenen Grenze hat. Grund: Steht der Ablauf vorher in Übersicht und
    Nutzer-Liste, darf der Leitstand ihn beim Erreichen ohne Rückfrage fahren, und der Nutzer konnte widersprechen.
 6. Im Bericht die Bitte wiederholen, beim Zurücksetzen Bescheid zu sagen, und sagen, was ohne Zurücksetzen geschieht.
+7. Die Bremse aus Schritt 2 mit einer Endbedingung aussprechen und in der nächsten Runde selbst nachmessen. Die Bremse aus der
+   Rate über die lange Strecke ableiten, nicht aus den letzten ein bis zwei Stunden. Ist der Wert seit der Ansage deutlich
+   langsamer gestiegen als angesagt und zeigt das Lauf-Register keinen Lauf des knappen Anbieters, die Bremse ausdrücklich
+   aufheben: ein Bau-Paket nach Modell-Spalte je Spur, Prüfungen behalten Vorrang und dürfen zusätzlich laufen, solange die
+   Obergrenze über alle Spuren hält. Die Aufhebung in der Entscheidungsdatei festhalten und dem Nutzer als geänderte Vorgabe
+   nennen. Grund: Der Verbrauch fällt nachts auf einen Bruchteil; eine Bremse ohne Ende hält die Spur dann über Stunden ein, und
+   der Platz des knappen Anbieters steht leer, obwohl der Abstand zur Grenze für mehrere Pakete reicht.
 
 ## Grenze erreicht: Pause fahren
 1. Die Wache nennt Wert, Tor und Pausenende. Antwortet der Nutzer bis dahin nicht, gilt der angekündigte Standard – keine weitere Rückfrage.
@@ -261,3 +268,5 @@ Spuren dürfen dort nichts Fremdes löschen und melden den Zustand; der Leitstan
 - Zeitstempel in Stand-Datei und Berichten per `date` holen, nicht schätzen – auch im eigenen Lauf nach einer langen Pause.
 - Zählbefehle am Ende einer Runde, die bei null Treffern mit Exit 1 enden (`grep -c`), mit `|| true` abschließen.
   Grund: Sonst sieht die ganze erfolgreiche Runde wie ein Fehler aus.
+- Eine Nachricht an eine Spur, die gerade arbeitet, wird eingereiht und erst nach ihrem laufenden Zug gelesen. Fehlt die Quittung,
+  zuerst den Bildschirm der Spur lesen (eingereihte Zeile sichtbar, Spur arbeitet), bevor sie als nicht bestätigt oder hängend gilt.
