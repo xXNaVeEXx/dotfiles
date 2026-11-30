@@ -15,6 +15,8 @@ Klasse von Aufgabe: Einem häufig konstruierten Rust-Struct Felder hinzufügen (
 2. **check compiliert keine Tests:** `cargo check` baut lib+bins, NICHT test targets. Erste Verifikation ist deshalb `check --all-targets` (betroffene Packages) oder direkt nextest — sonst bleiben E0063-Fehler in Test-Helpern bis zur Testrunde versteckt.
 3. **Schwere Schritte seriell + exit sauber propagieren:** Hintergrundläufe mit Pipes (`… | tee log | tail`) dürfen NICHT mit `; echo EXIT=$?` enden — das Echo übermalt den cargo-Exit (Benachrichtigung meldet exit 0 trotz Fehler). Stattdessen am Ende `exit ${PIPESTATUS[0]}`.
 4. **Erst wenn der eigene Crate grün ist:** downstream Crates mitkompilieren (eigener check-Lauf), dann clippy `-D warnings` und Vollläufe.
+5. **In einer festen Prüfkette (Skript, CI, Queue-Werkzeug) clippy VOR nextest und mit `--keep-going`:** `cargo clippy --locked --keep-going --all-targets <auswahl> -- -D warnings`. Grund: Ohne `--keep-going` bricht cargo nach der ersten roten Crate ab und meldet nur deren Lints; jede weitere Crate kostet einen eigenen vollen Lauf. Und überspringt die Kette nach einem roten Schritt den Rest, gehört der kurze, häufig rote Schritt nach vorn. Erkennungszeichen: dasselbe Paket braucht mehrere Schlussläufe, jedes Mal rot nur wegen clippy in einer ANDEREN Crate. Nach einem Lint-Fix erst alle gemeldeten Stellen beheben, dann EIN Nachlauf.
+6. **Reihenfolge in einem Werkzeug mit Selbsttest ändern:** Selbsttest gegen die Kopie fahren; rot dürfen nur die Erwartungen sein, die die alte Reihenfolge festschreiben (Plan-Zeile, „Schritt X übersprungen“). Diese anpassen, einen Fall für das neue Verhalten ergänzen (früher Schritt rot → später übersprungen), erst bei grün atomar ersetzen.
 
 ## Stolperfallen
 
