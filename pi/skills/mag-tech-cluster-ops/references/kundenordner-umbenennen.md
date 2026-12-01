@@ -21,7 +21,7 @@ Grundsatz: Der Ordnername bestimmt Harbor-Projekt und Kanal (`kunde-<ordner>`). 
 2. Auslieferungshelfer: feste Werte der Anwendung (Projekt, Kanal) in `apps/auslieferungshelfer/src/ablage.ts` samt Tests anpassen.
 3. Prüfen: Lib-Tests des Installers, `.github/ci/__tests__/zentrio-kunden-fassungen-test.sh`, `.github/ci/__tests__/github-bau-pruefen-test.sh`, Tests und Typprüfung von App und Helfer. Tests, die Kunden-Migrationen aus dem Ordner lesen, zusätzlich gegen eine echte Postgres fahren.
 4. Es braucht zwei neue Fassungen: die App und den Helfer. Nummern beim Nutzer erfragen, bevor markiert wird.
-5. Ungetrackte Kundendateien im Haupt-Checkout (`cluster.conf`, `cluster-secrets.env`, Lizenz-Schlüssel, `s3.env`) erst umziehen, wenn der Zweig dort angekommen ist. Grund: Vorher kollidiert der neue Ordner mit dem getrackten beim Pull.
+5. Ungetrackte Kundendateien im Haupt-Checkout (`cluster.conf`, `cluster-secrets.env`, Lizenz-Schlüssel, `s3.env`) erst umziehen, wenn der Zweig dort angekommen ist. Grund: Vorher kollidiert der neue Ordner mit dem getrackten beim Pull. Beim Umzug `DEPLOY_TAG`/`DEPLOY_PROJECT` auf `kunde-<neu>` setzen und `INSTANCE_SLUG="<alt>"` eintragen; das als offenen Punkt führen, bis es erledigt ist, weil der nächste Installer-Lauf sonst Speicherpfad und Lizenz-Kennung umstellt.
 
 ## 3. Umstellung der Installation vorbereiten (vor dem Plan lesen und zählen)
 
@@ -34,4 +34,22 @@ Die Wartezeiten der Bauten nutzen: Alles hier ist lesend oder additiv und kann l
 - Nach dem Release-Bau das Liefer-Paket der neuen Fassung lesen: App und Migrator kommen nur aus dem neuen Projekt, der alte Name hat null Treffer. Der Kanal-Tag fehlt im neuen Projekt noch; ihn legt der Helfer beim ersten Ausliefern an.
 - Trägt ein anderer Dienst desselben Kunden schon denselben Kanalnamen in einem anderen Projekt, stört das nicht: Der Kanal ist je Repository eindeutig.
 - Das alte Projekt bleibt als Rückweg stehen, bis die neue Quelle bestätigt ist; entfernt wird es erst mit dem Ja des Nutzers.
-- Kontrolle nach der Lieferung: Fassung (`/api/version`), Bilder und Dokumente sichtbar, Lizenz gültig, Seiten der Kunden-Erweiterung erreichbar.
+
+## 4. Umstellung ausführen (sobald die neue Helfer-Fassung läuft)
+
+Start erst, wenn belegt ist, dass der Helfer auf der neuen Fassung läuft (`/api/version`, Abbild des Pods, Zeile in `ereignisse`). Dann in dieser Reihenfolge, ohne Pause dazwischen:
+
+1. Datensicherung der Anwendung: `kubectl -n <ns> create job --from=cronjob/pg-backup <name>`, auf `complete` warten und im Job-Log die Upload-Zeile lesen.
+2. Die betroffenen Zeilen der Helfer-Datenbank als Textabzug ablegen (Eintrag, Zugänge, Ereignisse), dann die SQL-Datei echt laufen lassen. Die Zeilenzahlen müssen denen der Probe gleichen; danach die Tabelle `kunden` einmal ganz lesen.
+3. Leseprobe mit den Konten des Servers: Benutzer und Passwort aus BEIDEN Pull-Secrets holen (Flux-Quelle im Namespace `flux-system`, Abbild-Secret im Namespace der Anwendung) und damit die Manifeste abfragen (`curl -u … https://<registry>/v2/<projekt>/<repo>/manifests/<fassung>` mit OCI-Accept-Kopfzeile): Liefer-Paket, App, Migrator und Seed der neuen Fassung je 200. Der Kanal-Tag liefert noch 404; das ist erwartet.
+4. Abzug der Flux-Quelle auf dem Server ablegen (`kubectl -n flux-system get ocirepository <name> -o yaml > /root/…`), dann `spec.url` und `spec.ref.tag` per `kubectl patch --type=merge` auf das neue Projekt und den neuen Kanal stellen.
+5. Den Zwischenzustand prüfen und dem Nutzer als erwartet nennen: Die Quelle meldet `Ready=False` mit „artifact … not found“, hält aber das alte Paket (`ArtifactInStorage=True`); die Kustomization bleibt `True` auf der alten Revision, der App-Pod läuft ohne Neustart weiter, `/api/version` zeigt die alte Fassung. Grund: Flux behält das zuletzt geholte Paket, solange die neue Quelle nichts liefert; die Installation läuft deshalb unverändert, bis der Helfer den Kanal anlegt.
+6. Probe aus dem Helfer-Pod mit seinem Konto: Die Liste des neuen Repositorys zeigt die neue Fassung, die Tag-Abfrage nach dem Kanal liefert 200 mit leerer Liste. Dann legt der Helfer den Kanal beim Ausliefern an.
+7. Einen Wächter als Hintergrund-Aufgabe starten, der selbst nichts ausliefert: Er stößt jede Minute die Quelle an (`kubectl annotate --overwrite ocirepository <name> reconcile.fluxcd.io/requestedAt=$(date +%s)`), bis `status.artifact.revision` mit dem neuen Kanal beginnt, stößt dann die Kustomization an und endet, wenn `/api/version` die neue Fassung zeigt und die Kustomization `True` auf der neuen Revision ist. Eigene Exit-Codes für „Kanal nie gesetzt“ und „nach dem Kanal nicht fertig geworden“, Zeitlimit über mehrere Stunden. Grund: Wann der Nutzer den Knopf drückt, ist offen; ohne Anstoßen wartet die Quelle bis zum nächsten Intervall.
+8. Dem Nutzer melden: Umstellung erledigt, was noch von ihm kommt (Knopf für die App-Fassung) und unter welchem Namen der Eintrag jetzt im Helfer steht. Die Statusseite im selben Zug umstellen.
+
+Rückweg bis zur Lieferung: den Abzug der Quelle wieder einspielen; der alte Kanal im alten Projekt steht noch.
+
+## 5. Kontrolle nach der Lieferung
+
+Fassung (`/api/version`), Log des Init-Containers `migrate`, 0 Neustarts, Bilder und Dokumente sichtbar, Lizenz gültig, Seiten der Kunden-Erweiterung erreichbar. Danach die ungetrackten Kundendateien umziehen (Abschnitt 2, Punkt 5) und das alte Projekt nach dem Ja des Nutzers entfernen.
