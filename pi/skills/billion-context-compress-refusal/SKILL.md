@@ -89,6 +89,7 @@ Die Meldung ist die Antwort des Proxys auf einen eigenen `compress`-Aufruf. Ein 
   Hauptauftrag kommt ohne Reload nicht voran.
 
 ## 4. Vorbeugen
+- Form jedes Eintrags im `content`-String: Kopfzeile mit den Refs (`mNNNNN–mNNNNN Thema`), DANACH eine eigene Zeile mit der Zusammenfassung. Steht der einzige Text in der Kopfzeile (z. B. „(leerer Denk-Schritt)“), gilt die Zusammenfassung als fehlt → dieser Eintrag wird abgelehnt („missing summary after the refs header line“), die übrigen Einträge desselben Aufrufs werden trotzdem gefaltet (Ergebnis „PARTIAL“). Bereiche ohne Inhalt (nur ein Denk-Schritt) gar nicht einreichen; einen abgelehnten Eintrag nur allein neu einreichen.
 - Keine Assistant-Texte aus nur Leerzeichen vor Tool-Calls: entweder ein sinnvoller Satz oder direkt der Tool-Call.
 - Beim Zusammenführen vorhandener Blöcke EINEN zusammenhängenden Bereich von der ersten bis zur letzten faltbaren Nachricht wählen; mehrere Bereiche in einem Aufruf nur lückenlos aneinander und an ganzen Turns ausgerichtet. Grund: Der Proxy hat die Grenzen früherer Blöcke beim Falten an Turns und geschützte Nachrichten angepasst; eine Lücke zwischen eigenen Bereichen trifft dann leicht schon gefaltete Nachrichten und löst dieselbe Ablehnung aus wie Drift.
 - Früh auf Rohbereiche falten (T1), bevor sich viele Blöcke und Drift ansammeln. Sehr lange Sitzungen nach einem großen Auftrag neu beginnen.
