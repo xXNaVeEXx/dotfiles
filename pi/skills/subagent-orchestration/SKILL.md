@@ -238,8 +238,7 @@ Klasse: Mehrteilige Implementierung (viele Pakete) autonom abarbeiten, während 
    den Marker atomar (tmp + mv). Handprüfungen mit dem Artefakt nur isoliert vorgeben (Xvfb, privater Bus in
    Wegwerf-`XDG_RUNTIME_DIR`, Datei-Geheimnisspeicher). Grund: Der Worker kann weder pushen noch Meldungen empfangen,
    und ein App-Start an der echten Sitzung berührt Desktop und Schlüsselbund des Nutzers.
-4. **Starten**: `acp_delegate` (agent worker, Modell immer per `model` setzen – ohne Delegate-Konfiguration erbt der Worker sonst still das Modell des Orchestrators und belegt dessen Konto –, thinkingLevel medium, timeoutMinutes ~180; große
-   Abschlusspakete wie Gesamttestlauf plus Kriterienprüfung ~300). Grund: Das harte Limit beendet den Worker ohne
+4. **Starten**: `subagent` (agent `worker`, `model` und `options:{timeoutMs}` immer setzen; Einzelheiten oben bei „Worker über das subagent-Werkzeug“; Hilfe-Bilder: `references/hilfe-bilder-arbeiter.md`). Grund: Das harte Limit beendet den Worker ohne
    Abschlussbericht; Bericht, TODO-Abschnitt und letzten Prüflauf muss ich dann selbst nachholen.
    Parallelität nach Anbieter-Konto: höchstens 2 Worker gleichzeitig auf demselben Konto eines teuren Modells
    (z. B. Anthropic/opus), weitere Worker auf einen zweiten Anbieter legen (z. B. zai-coding-cn/glm). Grund: Orchestrator
