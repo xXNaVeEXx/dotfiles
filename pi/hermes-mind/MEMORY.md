@@ -10,6 +10,6 @@ Extension error-hub (~/.pi/agent/extensions/error-hub.ts): F/W/I-Ringpuffer (30)
 §
 Artefakt-Extension (~/.pi/agent/extensions/artifacts/, selbstgebaut): Auto-Diff-Artefakte + 💬-Notes, Viewer /artifact N mit Typ-Renderern. Wartung: Skill pi-artifacts-viewer; Paketübersicht via Skill pi-pkg-report.
 §
-bigpowers-Patch: extensions/omp-hooks.ts (Zeile wandert je Version, aktuell :357) stdio:["ignore","pipe","ignore"] setzen, sonst git-stderr-Echo im TUI; nach bigpowers-Update neu setzen (Skill pi-extension-dev §8).
+bigpowers omp-hooks.ts currentBranch() führt git seit 2.96.4 upstream mit stdio:["ignore","pipe","ignore"] aus — kein lokaler Patch mehr nötig; bei git-stderr-Echo im TUI trotzdem zuerst diese Datei prüfen (Skill pi-extension-dev §8).
 §
 Pi-Verteilung: nix-conf myHome.pi (Flake earendil-works/pi/stable; pi-sync-Timer; dotfiles pi/-Subtree: settings/skills/extensions, ohne node_modules/hermes-mind; auth.json nicht gesynct → 1× /login je Machine). Maschinen: omarchy (Asahi-MBP = „der Mac“, läuft Linux) ist die aktuelle Hardware — nix-conf-Eintrag macbookpro (macOS/nix-darwin) ist VERALTET (bb5f19f); maga (Arch), cachydeck = Steuer-Host mit hermes-mind-MASTER (sessions.db NUR dort), gamzat-dev, nixos (Klon root-owned in /etc/nixos).
