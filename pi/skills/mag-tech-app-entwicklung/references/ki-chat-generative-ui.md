@@ -18,6 +18,11 @@ ki/openui/` (Spiegel `apps/zentrio-app`), Regel: `docs/rules/ki-chat-generative-
   `AiChatCodeRendererVerzeichnis = ReadonlyMap<string, AiChatCodeRenderer>` (Schlüssel =
   Zaun-Sprache), `AiChatCodeRendererProvider` + `useAiChatCodeRenderer(sprache)`. Modul-stabiles
   `CodeElement` (kein Remount je Chunk); `wirdGestreamt` kommt aus `AiChatPanel`.
+- Sprachklasse am `<code>`-Element: rehype-highlight stellt bei jedem Zaun `hljs VORNE` an →
+  `class="hljs language-openui"`; eine unbekannte Sprache wirft nicht, sondern setzt nur eine
+  vfile-Message („Cannot highlight as `openui`, it’s not registered“). Die Sprache deshalb als
+  eigenes Klassen-Token suchen (`/(?:^|\s)language-([\w-]+)/`), nie mit `^` verankern — sonst fällt
+  der Block still auf den Code-Block zurück (so sah es auf dem Test-Cluster aus).
 - Bedienbarkeit (Knopf im Block → neue Chat-Nachricht): `packages/domain-ai/src/ui/
   AiChatFortsetzenKontext.tsx` stellt je Nachricht `sendeFrage(text)` des Panels bereit
   (`AiChatFortsetzenProvider wert={sendeFrage}` um `AiChatMessage`; `useAiChatFortsetzen()`).
@@ -34,6 +39,10 @@ ki/openui/` (Spiegel `apps/zentrio-app`), Regel: `docs/rules/ki-chat-generative-
 - Alles Bibliotheksspezifische (OpenUI-Renderer, Komponenten, Prompt-Zusatz, Server-Actions) liegt
   in der APP (`src/components/ki/openui/`, `src/lib/ki-lauf/openui-zusatz.ts`), gespiegelt in
   `apps/zentrio-app`; `packages/domain-ai` bekommt nur die Kontexte.
+- Deploy-Lage beim Test-Cluster: clusterapp zieht den Test-Bau von `test` (Flux-Bump
+  „chore(deploy): bump image tag [flux]“ nach dem Merge); `main` bekommt die Arbeit erst über den
+  Freigabe-PR. Vor der Ursachensuche „Feature fehlt auf clusterapp“ prüfen:
+  `git merge-base --is-ancestor <merge-sha> origin/test` und ob der Bump danach kam.
 
 ## 2. OpenUI (openui.com, Paket `@openuidev/react-lang`) — was man wissen muss
 - Pakete: `@openuidev/react-lang` 1.2.0 (`defineComponent`, `createLibrary`, `Renderer`,
@@ -72,7 +81,7 @@ ki/openui/` (Spiegel `apps/zentrio-app`), Regel: `docs/rules/ki-chat-generative-
 - Prompt-Regeln: Code-Block Sprache `openui`, `root = Baustein(...)`, positionale Argumente, Strings
   in Anführungszeichen, Optionales am Ende weglassen; ab drei Zahlenwerten gehört eine Grafik in die
   Antwort, mehrere Blöcke sind erlaubt (auch im Wechsel mit Text); bei reinen Textfragen keiner;
-  Auswahl/nächste Schritte als Folge-Knöpfe (`FolgeKnopfe`) statt Fragen im Text; 1 Beispiele je
+  Auswahl/nächste Schritte als Folge-Knöpfe (`FolgeKnopfe`) statt Fragen im Text; 1 Beispiel je
   Baustein; der Block ersetzt nicht den erklärenden Text.
 
 ## 3. Zahlen aus der Dashboard-Engine (keine Modell-Zahlen) und Bedienbarkeit
@@ -133,15 +142,25 @@ ki/openui/` (Spiegel `apps/zentrio-app`), Regel: `docs/rules/ki-chat-generative-
   `useIsStreaming()` wahr ist (autoClose).
 
 ## 5. Belege und Fallen am Schritt
-- Jest `packages/domain-ai/__tests__/ui/AiMessageMarkdownCodeRenderer.test.tsx`: react-markdown ist
-  nur ES-Modul → stubben; der Stub bekommt den Text als `children`, nicht `content`. Der Barrel
-  `@monorepo/domain-ai/ui` zieht ebenfalls react-markdown → in jsdom-App-Tests mit echtem
-  React-Kontext mocken (`require("react")` + `createContext`, `useAiChatFortsetzen: () =>
-  useContext(Kontext)`), sonst „SyntaxError: Unexpected token 'export'“.
+- **Ein Stub muss die Ausgabeform der echten Kette nachbilden.** Der react-markdown-Stub in
+  `packages/domain-ai/__tests__/ui/AiMessageMarkdownCodeRenderer.test.tsx` vergibt für Zäune
+  `className: "hljs language-<lang>"` (so wie rehype-highlight) — eine Version mit `language-<lang>`
+  allein ließ den anchoring-Fehler grün bleiben. Vor dem Schreiben eines Stubs die echte
+  Ausgabeform im Plugin-Quelltext nachsehen (hier `rehype-highlight/lib/index.js`,
+  `className.unshift('hljs')`).
+- **Deckt nur ein E2E die echte Kette und CI überspringt ihn (Pfadfilter → `e2e skipping` in
+  `gh pr checks`), ist das Feature gegen die echte Kette UNGEPRÜFT.** Dann vor dem „fertig“ entweder
+  lokal gegen Produktionsbau laufen lassen (`npm run test:e2e:file -- <spec>`) oder im Bericht
+  ausdrücklich „gegen echte Kette nicht geprüft“ schreiben; eine Cluster-Meldung der Art „zeigt
+  Code statt Grafik“ ist zuerst ein Blick auf die reale Pipeline (Klassenform, Provider-Montage,
+  Deploy-Stand), nicht auf den Prompt.
 - Jest App: `__tests__/components/ki-openui-props.test.ts` (Signaturen = `toSpec()`),
   `__tests__/lib/ki-lauf/openui-zusatz.test.ts`, `__tests__/components/ki-openui-block.test.tsx`
   (jsdom; `@/lib/query-keys`, `@/hooks/usePermissions`, `@/app/actions/ki` und `@/app/actions/dashboard`
-  mocken — echte query-keys laden alle Domain-Pakete; `findAllByTestId` bei mehreren Knöpfen).
+  mocken — echte query-keys laden alle Domain-Pakete; `findAllByTestId` bei mehreren Knöpfen). Der
+  Barrel `@monorepo/domain-ai/ui` zieht react-markdown (nur ES-Modul) → in jsdom-App-Tests mit
+  echtem React-Kontext mocken (`require("react")` + `createContext`, `useAiChatFortsetzen: () =>
+  useContext(Kontext)`), sonst „SyntaxError: Unexpected token 'export'“.
   domain-ai: `__tests__/lib/ui-block-reparatur.test.ts` (mocks `ai`, `../../src/lib/ai-provider`,
   `../../src/lib/ki-abrechnung`), `__tests__/actions/ui-block-reparatur.test.ts` (`requirePermission`,
   `getActiveFirmaId` gemockt; `firmaId` im Schema ist `uuid()` → Testwert als uuid).
@@ -169,7 +188,7 @@ ki/openui/` (Spiegel `apps/zentrio-app`), Regel: `docs/rules/ki-chat-generative-
   zentrio-Statusdatei erst NACH dem Spiegeln schreiben.
 
 ## 6. Offen / nächster Schritt
-- Handtest gegen ein echtes Modell auf clusterapp (Trefferquote der Block-Auswahl, Zahlen =
+- Handtest gegen ein echtes Modell auf dem Test-Cluster (Trefferquote der Block-Auswahl, Zahlen =
   Dashboard, Knopf-Pfad mit echtem `saveWidget`, Korrektur-Pfad mit echtem Modell).
 - Formular-Baustein (Eingabe im Block) und Werkzeug `ui_zeigen` nur bei Bedarf; kleine
   Bibliothek ist absichtlich.
