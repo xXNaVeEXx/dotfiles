@@ -55,9 +55,9 @@ Klasse: Analyse von RAM-/Swap-Verbrauch und sichere Empfehlung, was beendet werd
 3. Vor dem Löschen einer Gruppe drei Dinge belegen: Altersverteilung (`find /tmp -maxdepth 1 -name '<muster>' -mmin +1440 | wc -l`),
    Inhalt (Stichprobe eines großen und eines neuen Ordners; typisch sind Test- und Compile-Caches wie `jest_rt`,
    `node-compile-cache`) und lebende Verweise: Ordnernamen aus `/proc/[0-9]*/environ` (TMPDIR der laufenden Shells) und
-   aus `ls -l /proc/[0-9]*/cwd` sammeln.
+   aus `ls -l /proc/[0-9]*/cwd` sammeln. Die ganze Sammel-Gruppe in `{ … } 2>/dev/null` einschließen: Ein `2>/dev/null` an den einzelnen Befehlen reicht nicht, weil die Shell den Fehler der und lesbaren Datei selbst meldet — sonst fluten hunderte „Permission denied“-Zeilen die Ausgabe und den Kontext.
 4. Löschen: nur eigene Ordner (`-user`), älter als ein Tag, nicht in der Liste der lebenden Verweise, und in der
-   Schleife per `case` auf das genaue Namensmuster prüfen, bevor `rm -rf -- "/tmp/$d"` läuft. Die Altersgrenze von einem
+   Schleife per `case` auf das genaue Namensmuster prüfen, bevor `rm -rf -- "/tmp/$d"` läuft. Zusätzlich je Ordner `find "$d" -newermt '-1 day' -print -quit` leer verlangen: Der Änderungszeitpunkt des Ordners wandert nicht mit, wenn tiefer liegende Dateien geschrieben werden. Die Altersgrenze von einem
    Tag statt weniger Stunden schützt lange Builds und Testläufe anderer Sitzungen, deren Shell noch offen ist.
 5. Wirkung messen (`df -h /tmp`, `free -m`): Der Swap fällt sofort um die gelöschte Menge, anders als nach dem Beenden
    von Prozessen.

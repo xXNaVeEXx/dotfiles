@@ -8,6 +8,7 @@ Gilt für Wellen, in denen Arbeiter Hilfe-Seiten (Schulungen) mit Bildschirmfoto
 - Der Beweislauf für EINEN Bereich (Computer + Handy) ist durch und angesehen: Schärfe, Störer (Push-Balken, Hinweis-Karten), Lizenz-Overlay. Erst dann als Muster in den Brief.
 - Jedem Arbeiter-Worktree liegt der Lizenz-Schlüssel (`apps/<app>/license-private.pem`, gitignored) UND die geladenen Bestandsbilder bereit, sonst zeigt jeder Schritt entweder „Lizenz erforderlich“ oder den Platzhalter des Vorgängers.
 - Die E2E-Umgebung hat genug RAM-Sperren: Bildläufe sind E2E-Klasse (ein Slot, ≥ 6,5 GB frei). Liefern Arbeiter ihre Specs nur (ohne eigenen Lauf) und fährt der Leitstand die Läufe seriell, bleibt genau EIN Build gleichzeitig auf der Maschine — bei 30 GB und fremden Dauersitzungen sonst nicht möglich.
+- Ein Worktree, aus dem heraus ein PR-Zweig gepusht wird, braucht vor jeder Typprüfung die aktuellen Pakete: ein fremder PR auf der Basis kann neue Abhängigkeiten bringen, die im Worktree fehlen — vor `tsc` einmal `pnpm install --frozen-lockfile --prefer-offline` (seriell über die RAM-Sperre), sonst jagt man Fehler, die nur dem eigenen Baum fehlendes Paket sind.
 
 ## Brief: was hineingehört
 
@@ -16,17 +17,27 @@ Gilt für Wellen, in denen Arbeiter Hilfe-Seiten (Schulungen) mit Bildschirmfoto
 - Was ein Arbeiter NICHT tut: hochladen (macht der Leitstand mit dem Manifest), pushen/PR öffnen, an der Grundlage drehen, fremde Bereiche anfassen.
 - Zeitlimit beim Start setzen (großes Paket mit eigenem Bildlauf ≥ 3 h; ohne eigenen Lauf 90 min reichen), Modell per `model` setzen, sonst erbt der Arbeiter das Leitstand-Modell.
 - Alt-Verweise auf `.png` in Seiten können auf Bilder zeigen, die es nie gab (seit jeher Platzhalter) — das im Brief sagen, damit niemand nach „verlorenen“ Dateien sucht.
+- Herkunft der Quelle benennen, wenn Arbeiter von einem noch nicht gemergten Zweig übernehmen sollen („lies die Seiten aus Worktree X, Zweig Y“), nicht nur den Zweignamen: der Haupt-Checkout hat den Stand nicht.
 
 ## Arbeiter liefert nur die Spec, der Leitstand fährt die Läufe
 
 Vorzugsweg bei knappem RAM: der Arbeiter schreibt Spec + Seiten-Umstellung + i18n und beendet; der Leitstand startet die Läufe seriell über die RAM-Sperre. Vorteile: genau ein Build auf der Maschine, Abbruch-Reste (hängende Attrappen-Ports) landen beim Leitstand, der sie kennt.
 
-- Lauf-Skript pro App mit eigenem Port-Satz (App-Port, ein Port je Attrappe), Port-Kollision mit fremden Läufen sonst sicher. Ports nach jedem Abbruch freimessen (`ss -ltnp`), Attrappen-Prozesse gezielt per PID beenden, dann neu starten. Ein Port-Konflikt bricht den Lauf sofort, ohne dass ein Test lief.
-- Bildlauf einer App: `HILFE_RUN=1 pnpm exec playwright test --project=hilfe --project=hilfe-mobile -g "<Abschnitt>"`; `DATABASE_URL` aus `.env.local` exportieren (läd der Runner nicht), `E2E_WEBSERVER_TIMEOUT` hoch, `CI=1` (sonst fotografiert man einen fremden Server auf demselben Port).
+- Lauf-Skript pro App mit eigenem Port-Satz (App-Port, ein Port je Attrappe), Port-Kollision mit fremden Läufen sonst sicher. Ports nach jedem Abbruch freimessen (`ss -ltn`), Attrappen-Prozesse gezielt per PID beenden, dann neu starten. Ein Port-Konflikt bricht den Lauf sofort, ohne dass ein Test lief.
+- Bildlauf einer App: `HILFE_RUN=1 pnpm exec playwright test --project=hilfe --project=hilfe-mobile -g "<Abschnitt>"`; `DATABASE_URL` aus `.env.local` exportieren (läd der Runner nicht), `E2E_WEBSERVER_TIMEOUT` hoch, `CI=1` (sonst fotografiert man einen fremden Server auf demselben Port). Immer über das Lauf-Skript, nie den Befehl direkt — ohne den Export trifft der Runner die falsche Datenbank.
 - Nach dem Lauf angesehen: pro Bereich mindestens ein Desktop- und ein Handy-Bild öffnen (verkleinert auf ~1200 px bzw. ~500 px), Schärfe, Markierung sitzt, kein Störer, keine Platzhalter-Kante.
+- Asynchron geladene Störer (Hinweis-Karten, die erst nach einer Server-Abfrage erscheinen) vor dem Fotografieren gezielt wegwarten und schließen — ein fester Wartegleich nach dem Seitenaufruf ist zu früh; erst warten, bis das Element sichtbar ist (mit kurzem Zeitlimit), dann den Schließ-Knopf drücken und `toBeHidden` erwarten.
+
+## Bildläufe seriell als Leitstand
+
+- Eine Spec-Datei je Playwright-Aufruf: ein Lauf-Skript liest eine Liste von Spec-Pfaden, ruft das Lauf-Skript je Zeile mit dem Spec-Pfad als Argument auf, schreibt das Log je Spec in einen eigenen Ordner und zählt PNGs vorher/nachher. Grund: Ein Fehler in einem Bereich reißt sonst alle mit, und nur so ist klar, welcher Bereich nachgefotografiert werden muss. Jeder Aufruf baut neu (gewollt, je ~5–10 min).
+- Vor der Serie alte Beweis-PNGs im PR-Worktree löschen, sonst zählt die Bilddifferenz die Vorgänger mit. Bei knapper Maschine die Serie über die RAM-Sperre starten und warten lassen (nie RAM von fremden Sitzungen anfordern); dem Nutzer die Wartezeit als solche nennen.
+- Eigene Datenbank je Worktree: `DATABASE_URL` in der kopierten `.env.local` auf einen eigenen Namen umschreiben. Die Playwright-Konfiguration legt Tabellen und Testfirma beim Start an, die Datenbank selbst muss schon existieren (sonst `relation "firmen" does not exist`).
 
 ## Abnahme je Arbeiter
 
 - Diff lesen: Spec existiert, Seite verweist auf `.webp` und `screenshotMobileSrc`, i18n-Schlüssel in allen Sprachen, erzeugte Hilfe-Texte aktuell.
+- Liefert ein Arbeiter nur Specs ohne Commit und ohne Seiten-Umstellung (Zeitlimit, Kontextgrenze), den Rest NICHT neu vergeben: Specs und Fixture in den PR-Zweig kopieren, Verweise per Skript eintragen (Hilfe-Schlüssel je Schritt → Spec-Bildname nach Abschnitt und Schrittnummer zuordnen, Mehrdeutiges von Hand), gegenprüfen, dass jeder Verweis einen Bildnamen in einer Spec hat, als Leitstand-Commit bringen und nur ganz fehlende Bereiche als Folgearbeit vergeben. Grund: Die Zuordnung ist mechanisch, ein neuer Arbeiter liest sich stundenlang ein und erfindet Namen neu.
+- „Fertig“ ohne Commit ist nicht fertig: Abschlussmeldung gegen `git status`/`git log` des Arbeiter-Worktrees halten; erst Commit, Encoding-Prüfung und Bericht gelten als fertig.
 - Lauf grün, Bilder vorhanden und angesehen. Fehlende Bilder: wenn der Zustand künstlich wäre (Fehlermeldung, gebuchtes Guthaben), als Platzhalter gelten lassen und im Bericht festhalten; sonst nachfotografieren.
 - Hochladen + Manifest durch den Leitstand, ein Commit je App, PR, Bau-Wächter muss grün sein (Manifest zählt zum App-Verzeichnis, löst den Neubau aus).
