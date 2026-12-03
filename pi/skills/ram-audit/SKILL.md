@@ -104,6 +104,11 @@ Hintergrund-Task starten, die unter der Schwelle von systemd-oomd (meist 90 % Sw
    Reste per PID beenden und nur die noch fehlenden Schritte einzeln nachfahren statt den ganzen Lauf zu wiederholen.
    Schlägt die Wache an, obwohl kein eigener Lauf aktiv ist, nichts Fremdes beenden: Verbraucher mit Zahlen melden und
    bis zur Entspannung keinen schweren Schritt starten.
+5. Laufen Tests oder Builds im Bau-Scope um Größenordnungen zu langsam oder reißt dort eine zeitliche Frist: `memory.events`
+   (`max`, `pgscan_direct`) und `memory.pressure` des Scopes lesen. Viele `max`-Treffer mit direkter Rückgewinnung heißen: Der Scope
+   klebt am Speicherdeckel und jeder Schritt wartet auf freie Seiten – Deckel oder Parallelität senken statt Fristen erhöhen. Die Zähler
+   gelten nur für den laufenden Scope (mit `--collect` angelegte Units beginnen neu), deshalb während eines verdächtigen Laufs mitloggen;
+   nachträglich sind sie kein Beleg.
 
 ## Sessions entschlammen ohne Verlust
 

@@ -47,6 +47,13 @@ Ziel: Einen einzeln roten Test nicht nur neu anstoßen. Belegen, ob es Last oder
 6. **Beleg:** Störer und Betroffene ZUSAMMEN mindestens dreimal hintereinander fahren, danach den vollen Lauf. Grund: Der Beleg-Lauf deckt oft einen zweiten Wettlauf derselben Art auf, den der erste verdeckt hat.
 7. Hat das Projekt eine Schwester-App mit denselben Testdateien, dort gleich nachziehen.
 
+## Variante: Test mit Zeitfrist reißt nur unter Last (unbelastet < 1 s, belastet Minuten)
+1. **Messen statt raten:** PASS-Zeiten aus unbelasteten Läufen gegen die FAIL-Zeit des roten Laufs halten. Liegen mehr als ~zwei Größenordnungen dazwischen, ist jede Einzelfrist in Sekunden eine Wette auf die Auslastung.
+2. **Kein Lastfaktor/Frist-Hochdrehen:** Ein Multiplikator (z. B. Umgebungsvariable × 20 s) fängt nur Faktor 2–3 und scheitert beim nächsten Swap-Lauf wieder. Grund: Die Verzögerung ist nicht proportional, sondern springt (Swap, Scheduler-Hunger).
+3. **Auf Ereignisse statt auf die Uhr warten:** Keine Einzelfrist; rot nur (a) sofort, wenn der Gegenspieler nachweislich endet (Kindprozess beendet, `agent_end` vor dem erwarteten Ereignis, Wirt meldet Fehler) und (b) nach einer großen Sammelfrist (z. B. 10 min) gegen echtes Hängen. Wartet ein Test auf ein Ereignis, das legitim NACH `agent_end` eintreffen kann (Absturz-Pfad), diese Abkürzung dort abschalten.
+4. **Fehlermeldung mit Zeitleiste:** Im Fehlerfall je Ereignis `+<ms> <Art>` ausgeben; der Normalfall bleibt stumm. Grund: Ohne Zeitpunkte lässt sich Last-Hänger nicht von echtem Deadlock trennen.
+5. **Belege:** Gegenprobe-Tests mit verkürzter Sammelfrist (Frist wird wirklich erst am Ende rot, vorzeitiges Ende sofort rot) plus 3× grün allein und einmal neben fremder Last.
+
 ## Stolperfallen
 - Ein grüner Rerun ist kein Fix. Ohne Ursache kommt der Flake bei späteren main-Pushes wieder.
 - Test-Timeouts nur hochsetzen, wenn der Code nachweislich kein verlorenes Signal hat. Sonst verdeckt das einen Produktfehler, z. B. ein Werkzeug, das „läuft noch“ meldet, obwohl die Arbeit fertig ist. Ausnahme ist ein Hook mit nachweislich schwerem Aufbau (siehe Variante oben): dort ist das Limit die Ursache.

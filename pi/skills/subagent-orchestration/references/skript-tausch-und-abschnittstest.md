@@ -33,5 +33,5 @@ geschriebenen Stand.
 - Fälle: Vorgabewert, abweichender Wert aus der Umgebung, leerer Wert (= aus), Regressionen bisheriger Werte. Vor
   der Änderung müssen die neuen Fälle rot sein, danach alle grün; die Testausgabe mit `| head` begrenzen.
 
-Grund: Für eine kleine Änderung an einem Bau-Skript sonst ein echter Bau (Minuten bis Stunden, Speicher) nötig wäre,
-um eine übergebene Umgebungsvariable zu belegen.
+Grund: Sonst wäre für eine kleine Änderung an einem Bau-Skript ein echter Bau nötig (Minuten bis Stunden,
+Speicher), nur um eine übergebene Umgebungsvariable zu belegen.

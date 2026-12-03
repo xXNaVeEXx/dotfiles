@@ -7,6 +7,15 @@ ist der Herzschlag-Task beendet, sofort genau einen neuen starten — nie zwei p
 `pgrep -af "warte.sh <Spur>"` NACH dem Start prüfen: unmittelbar nach der Benachrichtigung zeigt sie den gerade endenden Prozess
 noch mit (Zähler 1 vor dem Start ist kein zweiter Herzschlag).
 
+## Auftrag des Leitstands annehmen und quittieren (beide Seiten)
+- Spur: Jeden Auftrag des Leitstands (Kurztext im Pane plus Auftragsdatei) sofort mit einer Journalzeile quittieren, auch wenn er
+  erst später dran ist: `<TT.MM HH:MM> L0-Auftrag <Kürzel> gelesen – Bearbeitung nach <Paket>` oder `… – läuft seit <Zeit>`.
+  Grund: Der Leitstand und seine Warteläufe erkennen den Eingang nur am Journal; fehlt die Zeile, gilt der Auftrag als nicht angekommen.
+- Leitstand: Fehlt die Quittung, nicht erneut senden. Zuerst die Sitzung der Spur per jq nach Stichworten des Auftrags durchsuchen
+  (Zeitstempel dort UTC) oder `git log` ihrer Worktrees lesen. Arbeitet sie schon, nichts senden und einen Wartelauf auf ein anderes
+  Signal umstellen (Sitzungstext, Commit). Grund: Ein zweiter Auftrag bricht den laufenden Turn nicht ab, kostet aber Kontext und
+  verwirrt die Reihenfolge; ein Wartelauf, der nur auf die Journalzeile hört, läuft sonst nach seiner Frist ins Leere.
+
 ## Modellvorgaben des Leitstands wechseln mitten im Lauf
 - Der Leitstand kann während der Spur ändern, welche Modelle erlaubt sind (z. B. „nur noch Claude“). Dann: sofort laufende
   Reviewer des gesperrten Modells per `acp_delegate_cancel` beenden und mit erlaubtem Modell neu starten (Teilausgabe ist wertlos),
@@ -85,7 +94,7 @@ noch mit (Zähler 1 vor dem Start ist kein zweiter Herzschlag).
   beim Start des Zielpakets prüfen, ob der Brief es schon enthält.
 
 ## Reviewer bei großem Diff
-- Die Grenze „~500 geänderte Zeilen“ gilt für echten Code. Besteht der Diff überwiegend aus generierten/gleichförmigen
+- Die Grenze „~500 geändelte Zeilen“ gilt für echten Code. Besteht der Diff überwiegend aus generierten/gleichförmigen
   Gerüstdateien (`git diff --numstat | sort -rn | head`), die Größe der nicht-gleichförmigen Dateien zählen; unter der Grenze
   genügt Stichprobe + grüner Endlauf. Begründung ins Journal.
 - Reviewer (anderes Modell, nur lesen, ausdrücklich „keine cargo-/npm-Builds“, Antwort ≤ 40 Zeilen mit FAZIT-Zeile) parallel zum
@@ -117,8 +126,8 @@ noch mit (Zähler 1 vor dem Start ist kein zweiter Herzschlag).
   nach einem Fehlschlag `git status` prüfen und `git add` + `commit` mit kürzerer Zeile wiederholen, Endlauf nie vor
   bestätigtem Commit starten).
 - Verschärft ein Fix eine Erkennungsregel eines Generators/Scans (z. B. nur noch `pub fn` statt Textsuche), vorher mit
-  `grep -rn` alle realen Eingaben auf andere Schreibweisen prüfen (`pub(crate) fn`, `pub(super)`): Der Verteiler ruft sie sonst
-  nicht mehr auf, und clippy meldet massenhaft „function … is never used“ erst im Endlauf. Das Muster im Fehlerlog
+  `grep -rn` alle realen Eingaben auf andere Schreibweisen prüfen (`pub(crate) fn`, `pub(super)`): Der Verteiler ruft sie
+  sonst nicht mehr auf, und clippy meldet massenhaft „function … is never used“ erst im Endlauf. Das Muster im Fehlerlog
   (`sort | uniq -c`: eine Meldung × viele Treffer) deutet auf eine Generator-Regel, nicht auf viele Einzelmängel.
 
 ## Gemeinsames Werkzeug wird von anderen Spuren live bearbeitet
