@@ -30,6 +30,11 @@ Klasse: Gesprochen-Audio-Testdaten einer Sprachassistent-App systematisch auswer
 - Pegel/Übersteuerung: `volumedetect` (mean/max), 0,0 dBFS Spitze = Übersteuerung.
 - Sprechgeschwindigkeit: Wörter(gettext)/dauer; Ausreißer nach beiden Seiten (Stille-Ränder vs. abgebrochen).
 
+## TTS-Modelle vergleichen (z. B. lokales Modell gegen Online-Stimme)
+- Vorgehen: feste Satzmenge je Sprache (5–7 Sätze, Alltagsinhalt), jede Engine mit demselben Text erzeugen, 16-kHz-Kopie, mit dem App-ASR zurückerkennen, Ratio + Dauer + Rechenzeit + RTF je Satz in einer Tabelle, Mittel je Sprache. Ergebnis immer als „maschinell bewertet, nicht angehört“ kennzeichnen.
+- Vergleichs-Engine EdgeTTS (das ist die „Engine“ hinter LibreTTS – ein Web-Frontend, kein eigenes Modell): auf dieser Maschine `nix shell nixpkgs#python3Packages.edge-tts --command edge-tts --voice <ID> --text … --write-media x.mp3` (Top-Level-Attribut `edge-tts` existiert in nixpkgs aarch64 NICHT), Stimmen via `--list-voices`; Laufzeit schließt Nix-Shell + Netzlauf ein (≈ 3–7 s je Satz) – nicht mit der Rechenzeit eines geladenen lokalen Modells gleichsetzen.
+- Lokales Supertonic 3 direkt ansprechen: `~/projects/pi-telegram/tools/tts say "<Text>" --wav --out x.wav` (liefert JSON mit seconds/synthesis_seconds/rtf); Sherpa-Python mit `sherpa_onnx` + `soundfile` liegt in `~/.local/share/pi-telegram/stt-env/bin/python`, Parakeet-ASR in `~/.local/share/lumi-analyse-models/asr`. Supertonic ist mehrsprachig (Russisch funktioniert ohne Sprachwechsel, Ratio ≈ Edge-Stimmen).
+
 ## Stolperfallen
 - „Ich habe die Audios angehört“ ist erst wahr nach dem Zurückerkennen — Signal-/Textvergleiche (Dauer, Stille, index-Felder) decken Abschneiden und unverständliche Zahlwörter NICHT sicher auf. Erst auf Nachfrage des Nutzers dürftig; also von vornherein die Anhör-Schleife mitlaufen lassen.
 - protokoll.txt enthält keine `I/flutter`-Präfixe (App-Protokoll, nicht logcat); `dev_analyse.py` kennt beide Formen und erwartet den Index unter `out/aufnahmen/` — Pfad als Parameter/mit Kopie anpassen.
