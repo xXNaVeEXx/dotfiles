@@ -67,6 +67,8 @@ Mid-Flight-Arbeit, und schon ein `git switch` bricht an seinen uncommitteten Dat
 - Schwellen gegen seinen Watchdog setzen:
   - STEHT kürzer als dessen Anstoß-Schwelle, damit es vor dem Watchdog auffällt.
   - KEIN-PI länger als dessen Neustart-Intervall, damit der Neustart beim Watchdog bleibt.
+  - HERZSCHLAG etwas kürzer als dessen Leerlauf-Schwelle (z. B. 140 gegen 150 min). Grund: Sonst weckt der Wächter kurz
+    vor jedem Herzschlag zusätzlich, und die Leitung zahlt je Runde zwei Weckungen mit jeweils vollem Kurzcheck.
   - Laufende bg-Tasks als Arbeit zählen. Grund: Wartet der Orchestrator auf eine CI-Wache, ist er idle ohne Worker,
     hängt aber nicht.
 - Kein `git status` im Loop: Es frischt den Index auf und nimmt dafür `index.lock`, und ein gleichzeitiger Commit des
@@ -85,7 +87,9 @@ Mid-Flight-Arbeit, und schon ein `git switch` bricht an seinen uncommitteten Dat
    Grund: Kommen mehrere Meldungen auf einmal oder bricht der Eingriff ab, bleibt sonst eine Spur unbewacht. Ein nach
    STEHT vergessener Neustart ließ eine Spur 45 min unbemerkt stehen. Bei mehreren Spuren je Runde abgleichen: Jede
    laufende Spur hat genau einen laufenden Aufsichts-Task.
-2. Endblock lesen (Ereignis, Detail, Zustand, Meilensteine, Commits, Plan, Watchdog). `bg_logs` nur, wenn er nicht reicht.
+2. Endblock lesen (Ereignis, Detail, Zustand, Meilensteine, Commits, Plan, Watchdog). Er steht am ANFANG der
+   Ausgabedatei des Tasks (`head -n 12 <output>`; die ersten Zeilen nennen Ereignis und Uhrzeit, z. B.
+   `AUFSICHT-EXIT HERZSCHLAG 04:23`), nicht am Ende. `bg_logs` nur, wenn er nicht reicht.
 3. Ist es erklärbar (Herzschlag, CI-Wache läuft, Prüflauf schreibt in die Worker-Logs), nichts tun.
 4. Sonst stufenweise eingreifen:
    - Zuerst eine Nachricht mit konkretem Befund und erwartetem nächstem Schritt.
