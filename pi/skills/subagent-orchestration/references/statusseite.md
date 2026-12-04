@@ -93,15 +93,18 @@ still leer.
   Nur bei Läufen mit Kontingent-Toren bzw. langen Teilketten nachzurüsten (Code unten):
   - `{{quota:<Name>}}` → „<Name> W % der Woche, 5-Stunden-Fenster K %“, bei Sperre mit „(neue Läufe gesperrt bis …)“,
     aus der letzten Zeile des `STATUS_CMDS`-Eintrags „Kontingent <Name>“ (`kurz=K%` … `woche=W%`, bei Sperre
-    `NEIN … frei ab <Zeit>`).
+    `NEIN … frei ab <Zeit>`). Der Name im Platzhalter muss exakt dem Label entsprechen („z.ai“, nicht „zai“).
   - `{{ketten:<Sektion>}}` → die vier Bereiche mit den meisten offenen Teilen (IDs `…<KÜRZEL>-T<n>`), mit Klarnamen
     aus `STATUS_NAMES='KÜRZEL=Name;…'`. Damit steht die längste Restkette immer aktuell im Text.
+  - `{{cmd:<Label>}}` → letzte Zeile des `STATUS_CMDS`-Eintrags mit genau diesem Label, ohne Auswertung – für
+    beliebige Einzeiler (z. B. Stromzustand „am Netz, Akku 100 %“). Der Label muss exakt dem ersten Element des
+    Paares entsprechen.
 
   Kopf als „Stand in Kürze (Text vom <Datum> – Zahlen live)“. Grund: Von Hand eingetragene Zahlen und Paketlisten
   veralten mit dem nächsten Abschluss, Kontingent-Werte schon nach Minuten, und widersprechen dann der Tabelle auf
   derselben Seite; Kürzel versteht der Nutzer nicht. Jeden Befehl je Lauf nur einmal ausführen (Cache, auch im
-  Ressourcen-Abschnitt), damit Text und Ressourcen dieselbe Ablesung zeigen. Nachrüsten von `quota` und `ketten`:
-  die Funktionen ergänzen und `fill_placeholders` der Vorlage um die beiden Arten erweitern:
+  Ressourcen-Abschnitt), damit Text und Ressourcen dieselbe Ablesung zeigen. Nachrüsten von `quota`, `ketten` und
+  `cmd`: die Funktionen ergänzen und `fill_placeholders` der Vorlage um die Arten erweitern:
   ```python
   CMDS = _json_env("STATUS_CMDS")
   NAMES = dict(x.split("=", 1) for x in os.environ.get("STATUS_NAMES", "").split(";") if "=" in x)
@@ -115,6 +118,10 @@ still leer.
           except (OSError, subprocess.SubprocessError) as e:
               _CMD_CACHE[cmd] = f"({e})"
       return _CMD_CACHE[cmd]
+
+  def cmd_text(label):  # letzte Zeile eines beliebigen STATUS_CMDS-Eintrags, z. B. Stromzustand
+      cmd = dict(CMDS).get(label)
+      return (cmd_out(cmd).splitlines() or [""])[-1] if cmd else f"{label}: keine Messung"
 
   def quota_text(name):
       cmd = dict(CMDS).get(f"Kontingent {name}")
@@ -142,24 +149,28 @@ still leer.
           what, arg, extra = m.group(1), m.group(2), m.group(3) or ""
           if what == "quota":
               return quota_text(arg)
+          if what == "cmd":
+              return cmd_text(arg)
           if what == "ketten":
               return chains_text(rows, arg)
           if what in ("fertig", "arbeit"):
               return names_text(rows, arg, what)
           return queue_text(rows, arg, extra)
-      return re.sub(r"\{\{(queue|quota|ketten|fertig|arbeit):([^:}]+)(?::([^}]+))?\}\}", sub, md)
+      return re.sub(r"\{\{(queue|quota|ketten|fertig|arbeit|cmd):([^:}]+)(?::([^}]+))?\}\}", sub, md)
   ```
 - Beginnt eine Spur eine neue Phase mit eigener Queue-Datei, diese als eigene Sektion einhängen, so wie der Wrapper
   Queues findet (z. B. Alias-Ordner `spuren/<Spur>-<Phase>/` mit Symlink `QUEUE.md` auf die neue Datei), und im Text
   `{{queue:<Spur>-<Phase>}}` verwenden. Die abgeschlossene Phase im selben Schritt abhaken („fertig <Datum>,
-  <Uhrzeit>“). Grund: Der Platzhalter der alten Sektion zählt die neue Phase sonst gar nicht oder mischt sie mit der
-  fertigen.
+  <Uhrzeit>“). Grund: Der Platzhalter der alten Sektion zählt die neue Phase sonst gar nicht oder mischt sie mit
+  der fertigen.
 - Nach jeder Textänderung die Seite sofort neu erzeugen und erst prüfen, wenn sie wirklich neu geschrieben ist:
   `touch <stempel>; systemctl --user start <lauf>-status.service; timeout 30 bash -c 'until [ <seite>.html -nt
   <stempel> ]; do sleep 1; done'`. Grund: Die Unit aus `systemd-run` ist vom Typ simple, `start` kehrt vor dem
   Rendern zurück, und eine sofortige Prüfung liest noch die alte Seite. Dann prüfen, dass kein `{{` übrig ist
   (`grep -c '{{' <seite>.html` ergibt 0), jeder Platzhalter Zahlen statt „keine Aufträge“ bzw. „keine Ablesung“ zeigt
-  und die neuen Sätze da sind (`grep -c '<Schlüsselsatz>'`). Grund: Ein falscher Sektions- oder Kontingent-Name ergibt
+  und die neuen Sätze da sind (`grep -c '<Schlüsselsatz>'`, die geänderten Sätze dafür gerendert lesen – Text ohne
+  Tags –, nicht nur zählen: Ein Platzhalter mit falschem Label zeigt still „keine Messung“, obwohl kein `{{` übrig
+  ist). Grund: Ein falscher Sektions- oder Kontingent-Name ergibt
   still einen Leertext, ein kaputter Platzhalter bleibt als Rohtext stehen, und beides sieht sonst erst der Nutzer.
 - Übersicht, `ERLEDIGT.md` und `NUTZER.md` bei jedem Meilenstein und bei jedem Wecken mit neuem Stand nachziehen: je
   Phase „erledigt / fehlt genau / nächster Schritt“, Engpass, Zeitrahmen. Hat der Nutzer die Seite gewünscht, bleibt
@@ -209,7 +220,8 @@ still leer.
   Ein „Du musst nichts tun“ an dieser Stelle ersetzen. Grund: Zwischen vielen Statuszeilen geht eine einzelne Bitte
   sonst unter.
 - Uhrzeiten für den Kopf („Text vom …“) und für Journal-, Stand- und Entscheidungszeilen vor dem Schreiben per
-  `date '+%d.%m %H:%M'` holen, nie aus dem Verlauf hochrechnen. Grund: Geschätzte Uhrzeiten liegen leicht 5–10 min
+  `date '+%d.%m %H:%M'` holen, nie aus dem Verlauf hochrechnen – am zuverlässigsten gibt das Kurzcheck-Skript der
+  Runde Datum und Uhrzeit als erste Zeile aus. Grund: Geschätzte Uhrzeiten liegen leicht 5–10 min
   daneben, und das zusammengeführte Journal wird nach Zeit sortiert, steht dann also in falscher Reihenfolge.
 - Zeilen mit Backticks, `$` oder `$(…)` nur mit gequotetem Heredoc anhängen, die Uhrzeit davor per printf:
   `{ printf -- '- %s [L0] ' "$T"; cat <<'EOF'` … `EOF` `} >> <datei>`. Danach `tail -n 2 <datei>` lesen. Grund: Ein
