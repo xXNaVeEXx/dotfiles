@@ -85,8 +85,11 @@ Mid-Flight-Arbeit, und schon ein `git switch` bricht an seinen uncommitteten Dat
 ## 4. Nach jeder Meldung
 1. ZUERST den Loop mit demselben Befehl neu starten (`bash -n` davor), außer bei FERTIG/GESTOPPT, dann erst auswerten.
    Grund: Kommen mehrere Meldungen auf einmal oder bricht der Eingriff ab, bleibt sonst eine Spur unbewacht. Ein nach
-   STEHT vergessener Neustart ließ eine Spur 45 min unbemerkt stehen. Bei mehreren Spuren je Runde abgleichen: Jede
-   laufende Spur hat genau einen laufenden Aufsichts-Task.
+   STEHT vergessener Neustart ließ eine Spur 45 min unbemerkt stehen. In einem zweiten Aufruf die neue Task-ID mit
+   Startzeit in die Übergabe-Notiz schreiben (Zeile je Spur) und mit `grep -c` gegen 1 halten – nie einen Platzhalter
+   eintragen: Er bleibt sonst stundenlang stehen, und die Notiz ist nach einem Sitzungsneustart die einzige Quelle,
+   welche Wachen laufen. Die Laufzeit der Aufsicht zählt Wanduhrzeit: Nach dem Aufwachen aus Schlaf oder Standby endet
+   sie sofort mit HERZSCHLAG (Laufzeit um die Schlafzeit verlängert) – regulär, neu starten.
 2. Endblock lesen (Ereignis, Detail, Zustand, Meilensteine, Commits, Plan, Watchdog). Er steht am ANFANG der
    Ausgabedatei des Tasks (`head -n 12 <output>`; die ersten Zeilen nennen Ereignis und Uhrzeit, z. B.
    `AUFSICHT-EXIT HERZSCHLAG 04:23`), nicht am Ende. `bg_logs` nur, wenn er nicht reicht.
@@ -122,3 +125,26 @@ Mid-Flight-Arbeit, und schon ein `git switch` bricht an seinen uncommitteten Dat
    Vorher gegen Plan-Log, `gh pr list` und die CI von main prüfen: Ein vorab entworfener Bericht hat oft noch
    „Entwurf“, Platzhalter oder „PR offen“, und Plan-Log-Zeilen tragen mitunter erfundene Uhrzeiten aus der Zukunft.
    Solche Stellen nach Ende des Orchestrators mit Vermerk korrigieren oder dem Nutzer nennen.
+
+## 5. Wecker nach Zeitsprung (der Rechner schlief)
+- Meldet der Watchdog „seit N min untätig“ mit Stunden, bevor irgendeine Sitzung als hängend gilt:
+  `journalctl -b --no-pager | grep -E 'PM: suspend (entry|exit)'` lesen. Passt die Schlafdauer zur Lücke, standen
+  Spuren, Wachen, Zeitgeber und bg-Tasks einfach still – kein Fehler. Nach dem Aufwachen stoßen die Spur-Wächter ihre
+  Spuren von selbst an, Aufsichten und Herzschläge melden sich sofort (Wanduhrzeit). Dann nur: Kurzcheck, beendete
+  Aufsichten neu starten, Stand mit der verlorenen Zeit berichten. Grund: Sonst sucht man einen Hänger, der keiner ist.
+- Ursache ist bei Laptops fast immer der Akku: Ohne Netzteil legt der Energiedienst der Sitzung den Rechner bei der
+  kritischen Akkustufe schlafen (`upowerd`, `CriticalPowerAction`), und der ganze unbeaufsichtigte Lauf steht bis zum
+  nächsten Eingriff des Nutzers. Darum vor jedem Langlauf prüfen und während des Laufs eine Strom-Wache als bg_run
+  fahren:
+  - Lesen aus `/sys/class/power_supply/*/online` (Netzteil) und `…/capacity` (Akku), Reserve `upower -i`; eine Zeile
+    als Tor-Befehl für die Statusseite („am Netz, Akku 100 %“ bzw. „OHNE NETZTEIL, Akku 43 % – bei 2 % schläft der
+    Rechner und der Bau steht“, Exit 3 ohne Netzteil).
+  - Takt etwa 60 s, nur bei Zustandswechsel handeln und protokollieren: Netz weg → Desktop-Meldung plus WICHTIG-Zeile
+    in der Nutzer-Liste; Akku ≤ 30 % → Spuren per Nachricht „keine neuen Bauten und Arbeiter, Nur-Läufe
+    abschließen“; Akku ≤ 10 % → „alles sichern, keine neuen Schritte“; Netz wieder da → Meldung, Spuren „normal
+    weiter“, Nutzer-Zeile auf erledigt. Dauerzustand (Netz weg, Akku fallend) zusätzlich mit wachsendem Abstand
+    erinnern.
+  - Probe ohne echtes Abziehen: eine Messung mit vorgespielten Werten gegen einen Testordner; geprüft werden die
+    Ausgabezeile, der Exit-Code und die Meldetexte.
+  - Die Stromzeile als Live-Wert auf die Statusseite (Statusseite-Referenz, `{{cmd:…}}`) und die Bitte
+    „Netzteil angesteckt lassen“ als offenen Punkt beim Nutzer führen, solange der Lauf dauert.

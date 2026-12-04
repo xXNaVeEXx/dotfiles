@@ -30,6 +30,9 @@ noch mit (Zähler 1 vor dem Start ist kein zweiter Herzschlag).
   Reihenfolge: erst `wt` und Ausgabe prüfen, dann in einem eigenen Block `acp_delegate`. Scheitert ein Start dennoch sofort
   (`FAILED` ohne Aktivität), einmal allein wiederholen, bevor das Modell gewechselt wird. Die Status-Zeile `läuft <runId> <modell>`
   erst setzen, wenn der Worker nach ~20 s Aktivität zeigt.
+- `timeoutMs` immer ausdrücklich setzen (nach Größe des Pakets, mehrere Stunden für große): Ohne Angabe gilt der Standard
+  von 30 min, der Worker endet dann mitten im Bau ohne Bericht. Ist es passiert: Commits und Berichtsentwurf im Worktree
+  lesen und einen Fortsetzungs-Worker mit Restliste und langer Frist starten, nicht von vorn.
 - Dem Worker-Auftrag die Journal-Hinweise früherer Pakete an dieses Paket (Reihenfolge von CI-Schritten, offene Anschlüsse) und
   die Pflicht „Schlusszeile exakt `ERGEBNIS: fertig – …`“ sowie den Ort für Pfadfreigaben (`vorgaben/<WP>.pfade`) mitgeben.
 
@@ -86,6 +89,10 @@ noch mit (Zähler 1 vor dem Start ist kein zweiter Herzschlag).
   `integ` pusht nach Sekunden.
   Mehrere `integ` verschiedener Pakete dürfen gleichzeitig gestartet werden; das Werkzeug serialisiert den Push. Bei Speicherlimit
   `LUMI_REMOTE_JOBS=2` auch für `integ` setzen, weil dessen Neu-Endlauf sonst ebenfalls mit 255 abbricht.
+- Merge-Konflikt in einer erzeugten Datei (Handbuch, generierte Karten- oder Indexseiten): nicht von Hand Zeilen
+  zusammenfügen. Eine Seite nehmen (`--theirs` oder `--ours`), den Generator laufen lassen, sein Ergebnis committen. Grund:
+  Eine von Hand gefügte Datei besteht den Drift-Test gegen die Generator-Ausgabe nicht, und der Einbau ist in der nächsten
+  Runde ein zweites Mal rot.
 
 ## Hinweise aus Worker-Berichten an spätere Pakete weitergeben
 - Worker nennen im Bericht Voraussetzungen für ein späteres Paket (z. B. Reihenfolge der CI-Schritte, die das Prüfpaket

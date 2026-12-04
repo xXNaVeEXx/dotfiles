@@ -55,16 +55,18 @@ Klasse: Analyse von RAM-/Swap-Verbrauch und sichere Empfehlung, was beendet werd
 3. Vor dem Löschen einer Gruppe drei Dinge belegen: Altersverteilung (`find /tmp -maxdepth 1 -name '<muster>' -mmin +1440 | wc -l`),
    Inhalt (Stichprobe eines großen und eines neuen Ordners; typisch sind Test- und Compile-Caches wie `jest_rt`,
    `node-compile-cache`) und lebende Verweise: Ordnernamen aus `/proc/[0-9]*/environ` (TMPDIR der laufenden Shells) und
-   aus `ls -l /proc/[0-9]*/cwd` sammeln. Die ganze Sammel-Gruppe in `{ … } 2>/dev/null` einschließen: Ein `2>/dev/null` an den einzelnen Befehlen reicht nicht, weil die Shell den Fehler einer unlesbaren Datei selbst meldet — sonst fluten hunderte „Permission denied“-Zeilen die Ausgabe und den Kontext.
+   aus `ls -l /proc/[0-9]*/cwd` sammeln, dazu `readlink /proc/<pid>/{exe,root}` und `/proc/<pid>/fd/*` (offene Dateien im Ordner). Die ganze Sammel-Gruppe in `{ … } 2>/dev/null` einschließen: Ein `2>/dev/null` an den einzelnen Befehlen reicht nicht, weil die Shell den Fehler einer unlesbaren Datei selbst meldet — sonst fluten hunderte „Permission denied“-Zeilen die Ausgabe und den Kontext.
 4. Löschen: nur eigene Ordner (`-user`), älter als ein Tag, nicht in der Liste der lebenden Verweise, und in der
    Schleife per `case` auf das genaue Namensmuster prüfen, bevor `rm -rf -- "/tmp/$d"` läuft. Zusätzlich je Ordner `find "$d" -newermt '-1 day' -print -quit` leer verlangen: Der Änderungszeitpunkt des Ordners wandert nicht mit, wenn tiefer liegende Dateien geschrieben werden. Die Altersgrenze von einem
-   Tag statt weniger Stunden schützt lange Builds und Testläufe anderer Sitzungen, deren Shell noch offen ist.
+   Tag statt weniger Stunden schützt lange Builds und Testläufe anderer Sitzungen, deren Shell noch offen ist. Für wiederkehrende Testrunden in Nix-Schalen (Chrom-/Node-Zwischenspeicher unter `nix-shell.*`, je 5 bis 190 MB) genügt eine halbe Stunde, wenn kein Prozess den Ordner referenziert: Abgebrochene Runden räumen nicht auf, in einer Nacht füllen hunderte Ordner das tmpfs, und Bauten kleben am Speicherdeckel.
 5. Wirkung messen (`df -h /tmp`, `free -m`): Der Swap fällt sofort um die gelöschte Menge, anders als nach dem Beenden
    von Prozessen.
 6. Dem Nutzer berichten, auch wenn die Aufräumung nur Nebenschritt einer anderen Aufgabe war: was gelöscht wurde (Muster,
    Anzahl, GB, aus welchen Projekten der Inhalt stammte), was blieb, dass es nicht rückholbar ist, und die Messwerte davor
    und danach. Bei wiederkehrenden Runden (Orchestrator, Wächter) `df -h /tmp` in die Rundenprüfung aufnehmen, weil sich
-   die Ordner über Tage wieder ansammeln.
+   die Ordner innerhalb von Stunden wieder ansammeln. Deshalb das Aufräumen als transienten Zeitgeber fest einrichten
+   (`systemd-run --user --on-calendar='*:2/15' <skript>`, nach einem Neustart des Benutzer-Dienstes neu anlegen); die
+   Liste der Löschungen nur bei echten Löschungen ablegen, sonst erzeugt jeder leerlauf eine Datei.
 
 ## Akuter Engpass durch laufende Builds/Tests eigener Worker
 

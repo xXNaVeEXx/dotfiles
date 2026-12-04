@@ -20,6 +20,12 @@ Korrektur scheitert jeder Aufruf mit `Permission denied`, und die betroffene Sch
 Runde oder startet ihre Arbeit neu. Ein Direkt-Beschreiben der lebenden Datei trifft außerdem einen halb
 geschriebenen Stand.
 
+Wird die Kopie per Shell-Aufruf mit einem Heredoc-Patch geändert (`python3 - <<'EOF' … EOF`, danach Tausch in
+weiteren Zeilen): Scheitert der Patch an seiner Assert, laufen die folgenden Zeilen trotzdem weiter (ein
+Zeilenumbruch ist kein `&&`), und es wird eine ungeänderte oder halbe Kopie getauscht. Den Patch mit
+`|| { echo …; rm -f <neu>; exit 1; }` absichern und nur tauschen, wenn die Kopie noch existiert:
+`[ -f <neu> ] && mv -f <neu> <alt>`.
+
 ## Einzelnen Abschnitt testen, ohne den Rest laufen zu lassen
 - Absatz (z. B. der „Ausweich-Rechner“-Zweig eines Bau-Skripts) per Python aus einer Kopie herausschneiden: von
   der Startzeile bis zur Zeile vor dem nächsten Abschnitt.
@@ -32,6 +38,9 @@ geschriebenen Stand.
 - `{ A && B || C && D; }` wertet links-assoziativ aus: Zweige mit eigenen Bedingungen in geschweifte Klammern setzen.
 - Fälle: Vorgabewert, abweichender Wert aus der Umgebung, leerer Wert (= aus), Regressionen bisheriger Werte. Vor
   der Änderung müssen die neuen Fälle rot sein, danach alle grün; die Testausgabe mit `| head` begrenzen.
+- Text-Anker für Ersatz (Regex-Zeilen, Pfade) Zeichen für Zeichen aus der gelesenen Zeile übernehmen und
+  Backslashes zählen: In einem Python-String ist `\\{` ein Backslash, und fehlt am Ende einer Regex ein `\\}`,
+  bleibt die Assert bei 0 Treffern. Jeden Anker vor dem Ersetzen per `s.count(anchor) == 1` prüfen.
 
 Grund: Sonst wäre für eine kleine Änderung an einem Bau-Skript ein echter Bau nötig (Minuten bis Stunden,
 Speicher), nur um eine übergebene Umgebungsvariable zu belegen.
